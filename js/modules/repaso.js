@@ -10449,25 +10449,23 @@ function crearFilaRepaso(
         );
 
 
-    strong.textContent =
-        `Repaso ${sesion.numeroRepaso}`;
-
+        strong.textContent =
+        `Repaso ${sesion.numeroRepaso}\u00a0\u2014\u00a0${sesion.actividad || "Actividad"}`;
 
     const br =
         document.createElement(
             "br"
         );
 
-
     const small =
         document.createElement(
             "small"
         );
 
-
     small.textContent =
-        sesion.actividad ||
-        "Actividad";
+        sesion.materia ||
+        "";
+
 
 
     tdActividad.appendChild(
