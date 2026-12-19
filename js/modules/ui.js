@@ -413,20 +413,6 @@ function crearBadgeSemaforo(entrega) {
     }
 
 
-    if (entrega.urgente) {
-
-        return `
-
-            <span
-                class="status-badge semaforo-rojo"
-            >
-                🔴 Entregar pronto
-            </span>
-
-        `;
-    }
-
-
     if (
         entrega.diasRestantes <= 3
     ) {
