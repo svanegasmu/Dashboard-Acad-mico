@@ -9376,14 +9376,24 @@ function calcularDiasRestantes(
 
 
     /*
-     * Diferencia de días de calendario local.
-     * No depende de la hora actual ni de la
-     * duración de 23/25 horas en DST.
+     * Días restantes de calendario local.
+     *
+     * Se resta 1 a la diferencia bruta para alinear
+     * la convención con Notion: "quedan X días" excluye
+     * el día actual. Una entrega mañana muestra 0.
+     * Piso en 0 para evitar negativos cuando la entrega
+     * es hoy o ya pasó (estaVencida la detecta aparte).
      */
-    return diferenciaDiasCalendario(
-        ahora,
-        fechaObjetivo
-    );
+    const diff =
+        diferenciaDiasCalendario(
+            ahora,
+            fechaObjetivo
+        );
+
+
+    return diff === null
+        ? null
+        : Math.max(0, diff - 1);
 
 }
 
