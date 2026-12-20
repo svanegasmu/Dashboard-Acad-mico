@@ -149,6 +149,8 @@ function inicializarNavegacion() {
     });
 }
 
+inicializarFiltrosMetricas();
+
 
 /**
  * Cambia la sección visible.
@@ -347,5 +349,55 @@ function inicializarFormularios() {
         );
 
     }
+
+}
+
+function inicializarFiltrosMetricas() {
+
+    document.querySelectorAll(
+        ".metric-card[data-filtro]"
+    ).forEach(
+        card => {
+
+            card.addEventListener(
+                "click",
+                () => {
+
+                    const filtro =
+                        card.dataset.filtro;
+
+                    _filtroActivo =
+                        _filtroActivo === filtro
+                            ? null
+                            : filtro;
+
+                    document.querySelectorAll(
+                        ".metric-card[data-filtro]"
+                    ).forEach(
+                        c => {
+
+                            c.classList.toggle(
+                                "metric-card--activa",
+                                c.dataset.filtro ===
+                                _filtroActivo
+                            );
+
+                        }
+                    );
+
+                    if (
+                        typeof aplicarFiltroEntregas ===
+                        "function"
+                    ) {
+
+                        aplicarFiltroEntregas();
+
+                    }
+
+                }
+            );
+
+        }
+    );
 
 }

@@ -1,6 +1,8 @@
 /* =========================================================
    GESTIÓN DE ENTREGAS
 ========================================================= */
+let _entregasCache = [];
+let _filtroActivo = null;
 
 
 /**
@@ -48,6 +50,8 @@ async function cargarEntregas() {
         mostrarEntregasVencidas(
             vencidas
         );
+        _entregasCache =
+            entregasOrdenadas;
 
         return entregas;
 
@@ -1138,4 +1142,111 @@ catch (error) {
     }
 
 }
+}
+
+function aplicarFiltroEntregas() {
+
+    if (
+        !Array.isArray(
+            _entregasCache
+        )
+    ) {
+        return;
+    }
+
+    const pendientes =
+        _entregasCache.filter(
+            e => !e.esVencida
+        );
+
+    const vencidas =
+        _entregasCache.filter(
+            e => e.esVencida
+        );
+
+    if (
+        _filtroActivo === null ||
+        _filtroActivo === "total"
+    ) {
+
+        mostrarEntregas(
+            pendientes
+        );
+
+        mostrarEntregasVencidas(
+            vencidas
+        );
+
+        return;
+
+    }
+
+    if (
+        _filtroActivo === "vencidas"
+    ) {
+
+        mostrarEntregas(
+            []
+        );
+
+        mostrarEntregasVencidas(
+            vencidas
+        );
+
+        const vencidosBox =
+            document.getElementById(
+                "vencidos-box"
+            );
+
+        if (
+            vencidosBox
+        ) {
+
+            vencidosBox.scrollIntoView({
+                behavior: "smooth"
+            });
+
+        }
+
+        return;
+
+    }
+
+    const filtradas =
+        pendientes.filter(
+            e => {
+
+                if (
+                    _filtroActivo ===
+                    "urgentes"
+                ) {
+                    return (
+                        e.diasRestantes !== null &&
+                        e.diasRestantes <= 1
+                    );
+                }
+
+                if (
+                    _filtroActivo ===
+                    "altas"
+                ) {
+                    return (
+                        e.importancia ===
+                        "Alta"
+                    );
+                }
+
+                return true;
+
+            }
+        );
+
+    mostrarEntregas(
+        filtradas
+    );
+
+    mostrarEntregasVencidas(
+        []
+    );
+
 }
