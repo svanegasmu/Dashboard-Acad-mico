@@ -226,13 +226,48 @@ function cargarSesionesRepaso() {
         }
 
 
+                const estadosValidos =
+            new Set([
+                "pendiente",
+                "completado"
+            ]);
+
+        const sesionesDescartadas =
+            sesiones.filter(
+                sesion =>
+                    sesion &&
+                    typeof sesion === "object" &&
+                    sesion.actividadId !== undefined &&
+                    !estadosValidos.has(
+                        sesion.estado
+                    )
+            );
+
+        if (
+            sesionesDescartadas.length > 0
+        ) {
+
+            console.warn(
+                "⚠️ Se descartaron sesiones con estado desconocido al cargar:",
+                sesionesDescartadas.length,
+                sesionesDescartadas.map(
+                    s => s.estado
+                )
+            );
+
+        }
+
         estadoRepasos.sesiones =
             sesiones.filter(
                 sesion =>
                     sesion &&
                     typeof sesion === "object" &&
-                    sesion.actividadId !== undefined
+                    sesion.actividadId !== undefined &&
+                    estadosValidos.has(
+                        sesion.estado
+                    )
             );
+
 
 
         estadoRepasos.recuperacionFallida =
