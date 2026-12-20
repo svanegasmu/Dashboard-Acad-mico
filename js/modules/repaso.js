@@ -10140,8 +10140,11 @@ function renderizarResumenPlanificacion(
 
 
                 const nombreActividad =
-                    necesidad.actividad ||
-                    "Actividad";
+                necesidad.materia
+                    ? `${necesidad.actividad || "Actividad"} (${necesidad.materia})`
+                    : necesidad.actividad ||
+                      "Actividad";
+
 
 
                 const sinSesion =

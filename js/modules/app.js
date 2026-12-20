@@ -94,6 +94,7 @@ async function inicializarAplicacion() {
         );
 
     }
+    inicializarFiltrosMetricas();
 }
 
 
@@ -148,9 +149,6 @@ function inicializarNavegacion() {
 
     });
 }
-
-inicializarFiltrosMetricas();
-
 
 /**
  * Cambia la sección visible.
