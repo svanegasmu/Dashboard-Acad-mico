@@ -392,6 +392,10 @@ TÍTULOS SECUNDARIOS
 margin-bottom: var(--space-md);
 }
 
+.historial-archivado {
+    margin-top: var(--space-lg);
+}
+
 /* =============================================================
 ELEMENTOS DE PRIORIDAD
 ============================================================= */

@@ -9434,20 +9434,27 @@ function bloqueEstaOcupado(
         ) || 0;
 
 
-    return sesiones.some(
+        return sesiones.some(
         sesion => {
-
             if (!sesion) {
                 return false;
             }
-
-
             /*
-             * Las sesiones completadas también
+             * Una sesión archivada ya terminó su
+             * ciclo: su bloque recurrente queda
+             * libre para la planificación futura.
+             */
+            if (
+                sesion.archivada === true
+            ) {
+                return false;
+            }
+            /*
+             * Las sesiones completadas no archivadas
              * mantienen ocupado el bloque.
              */
-
             const inicioSesion =
+
                 convertirAFecha(
                     sesion.fechaProgramada
                 );

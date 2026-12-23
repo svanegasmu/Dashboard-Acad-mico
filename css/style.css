@@ -177,8 +177,6 @@ display: none;
 .section.active {
 
 display: block;
-margin-bottom: var(--space-sm);
-
 }
 
 /* =============================================================
