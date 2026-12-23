@@ -8658,6 +8658,67 @@ function contarRepasosRealizados(
 
 }
 
+function esUltimoRepasoDeActividad(
+    actividadId
+) {
+
+    const id =
+        String(
+            actividadId
+        );
+
+    const actividad =
+        Array.isArray(
+            estadoRepasos.actividades
+        )
+            ? estadoRepasos.actividades.find(
+                item =>
+                    item &&
+                    String(item.id) === id
+            )
+            : null;
+
+    if (
+        !actividad
+    ) {
+        return false;
+    }
+
+    const maxRepasos =
+        obtenerMaxRepasos(
+            actividad.esquemaRepaso,
+            actividad.tipo
+        );
+
+    if (
+        maxRepasos < 1
+    ) {
+        return false;
+    }
+
+    const completadas =
+        contarRepasosRealizados(
+            actividadId
+        );
+
+    const pendientes =
+        estadoRepasos.sesiones.filter(
+            sesion =>
+                sesion &&
+                String(
+                    sesion.actividadId
+                ) === id &&
+                sesion.estado ===
+                "pendiente"
+        ).length;
+
+    return (
+        completadas >= maxRepasos &&
+        pendientes === 0
+    );
+
+}
+
 
 /* =========================================================
    FUSIÓN DE SESIONES
@@ -11044,6 +11105,34 @@ async function marcarRepasoCompletado(
 
 
         alert(mensaje);
+    }
+
+     if (
+        !errorGeneracion &&
+        esUltimoRepasoDeActividad(
+            sesion.actividadId
+        ) &&
+        typeof completarYEliminar ===
+        "function"
+    ) {
+
+        try {
+
+            await completarYEliminar(
+                sesion.actividadId,
+                sesion.actividad ||
+                "la actividad"
+            );
+
+        }
+        catch (error) {
+
+            console.error(
+                "❌ Error al cerrar la actividad tras completar su último repaso:",
+                error
+            );
+
+        }
 
     }
 
