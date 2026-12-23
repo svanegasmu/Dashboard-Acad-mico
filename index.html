@@ -450,18 +450,18 @@
                         >
 
                             <option value="Alta">
-                                🔥 Alta (Parciales / Exposiciones)
+                                🔥 Alta
                             </option>
 
                             <option
                                 value="Media"
                                 selected
                             >
-                                ⚡ Media (Talleres / Entregas)
+                                ⚡ Media
                             </option>
 
                             <option value="Baja">
-                                ☕ Baja (Lecturas / Tareas cortas)
+                                ☕ Baja
                             </option>
 
                         </select>
@@ -469,7 +469,7 @@
                     </div>
 
 
-                    <div class="form-group">
+                    <div class="form-group"> 
 
                         <label for="esquema-repaso">
                             Esquema de Repasos
@@ -1091,6 +1091,51 @@
         </div>
 
     </section>
+
+            <section
+            class="card"
+            aria-labelledby="titulo-historial-repasos"
+        >
+
+            <header class="section-header">
+
+                <h2 id="titulo-historial-repasos">
+                    Historial de repasos archivados
+                </h2>
+
+            </header>
+
+            <div class="table-responsive">
+
+                <table class="data-table">
+
+                    <thead>
+                        <tr>
+                            <th>Repaso</th>
+                            <th>Materia</th>
+                            <th>Completado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="tabla-historial-body">
+
+                        <tr>
+                            <td
+                                colspan="4"
+                                class="empty-message"
+                            >
+                                No hay repasos archivados.
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
 
 </main>
 

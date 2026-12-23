@@ -44,10 +44,23 @@ const CONFIG_REPASOS = {
         Baja: 1
     },
 
+    reposPorTipoAuto: {
+        parcial: 4,
+        exposición: 4,
+        exposicion: 4,
+        taller: 2,
+        lectura: 2
+    },
+
+    reposPorTipoAutoPorDefecto: 2,
+
     claveStorage:
-        "academic_hub_repasos"
+        "academic_hub_repasos",
+
+    diasRetencionArchivados: 15,
 
 };
+
 
 
 /* =========================================================
@@ -67,7 +80,8 @@ const CONFIG_REPASOS = {
  * @param {string} esquema - Valor de esquemaRepaso: "0", "1", "2", "4", "Auto" o ausente
  * @returns {number} - Máximo de repasos (0, 1, 2, 4)
  */
-function obtenerMaxRepasos(esquema) {
+
+function obtenerMaxRepasos(esquema, tipo) {
 
     const normalizado =
         String(
@@ -76,25 +90,40 @@ function obtenerMaxRepasos(esquema) {
             .trim()
             .toLowerCase();
 
-
-    if (
-        normalizado === "" ||
-        normalizado === "auto"
-    ) {
-        return CONFIG_REPASOS.maximoRepasos;
-    }
-
-
     const valor =
         Number(normalizado);
 
-
-    if (valor === 0 || valor === 1 || valor === 2 || valor === 4) {
+    if (
+        normalizado !== "" &&
+        normalizado !== "auto" &&
+        (valor === 0 || valor === 1 || valor === 2 || valor === 4)
+    ) {
         return valor;
     }
 
+    const tipoNormalizado =
+        String(
+            tipo ?? ""
+        )
+            .trim()
+            .toLowerCase();
 
-    return CONFIG_REPASOS.maximoRepasos;
+    const porTipo =
+        CONFIG_REPASOS
+            .reposPorTipoAuto[
+                tipoNormalizado
+            ];
+
+    if (
+        porTipo === 0 ||
+        porTipo === 1 ||
+        porTipo === 2 ||
+        porTipo === 4
+    ) {
+        return porTipo;
+    }
+
+    return CONFIG_REPASOS.reposPorTipoAutoPorDefecto;
 
 }
 
@@ -144,6 +173,7 @@ function inicializarRepasos() {
 
     }
 
+    purgarArchivadasVencidas();
 
     renderizarCronogramaRepasos();
 
@@ -492,6 +522,65 @@ function guardarSesionesRepaso() {
 
 }
 
+function purgarArchivadasVencidas() {
+
+    if (
+        !Array.isArray(
+            estadoRepasos.sesiones
+        )
+    ) {
+        return;
+    }
+
+    const hoy =
+        new Date();
+
+    const sesionesVigentes =
+        estadoRepasos.sesiones.filter(
+            sesion => {
+
+                if (!sesion) {
+                    return false;
+                }
+
+                if (
+                    sesion.estado !== "completado" ||
+                    sesion.archivada !== true
+                ) {
+                    return true;
+                }
+
+                const dias =
+                    diferenciaDiasCalendario(
+                        sesion.completadoEn,
+                        hoy
+                    );
+
+                if (
+                    dias === null
+                ) {
+                    return true;
+                }
+
+                return dias <
+                    CONFIG_REPASOS.diasRetencionArchivados;
+
+            }
+        );
+
+    if (
+        sesionesVigentes.length ===
+        estadoRepasos.sesiones.length
+    ) {
+        return;
+    }
+
+    estadoRepasos.sesiones =
+        sesionesVigentes;
+
+    guardarSesionesRepaso();
+
+}
 
 function sesionPendienteTieneBloqueVigente(
     sesion,
@@ -989,8 +1078,10 @@ function construirUltimaPlanificacion(
 
             const maxRepasos =
                 obtenerMaxRepasos(
-                    actividad.esquemaRepaso
+                    actividad.esquemaRepaso,
+                    actividad.tipo
                 );
+
 
 
             if (
@@ -2458,8 +2549,10 @@ function planificarCoberturaInicial(
 
             const maxRepasos =
                 obtenerMaxRepasos(
-                    actividad.esquemaRepaso
+                    actividad.esquemaRepaso,
+                    actividad.tipo
                 );
+
 
 
             if (
@@ -4182,8 +4275,10 @@ function construirContextoPlanificacionGlobal(
 
             const maxRepasos =
                 obtenerMaxRepasos(
-                    actividad.esquemaRepaso
+                    actividad.esquemaRepaso,
+                    actividad.tipo
                 );
+
 
 
             if (
@@ -4277,8 +4372,10 @@ function construirContextoPlanificacionGlobal(
 
             const maxRepasos =
                 obtenerMaxRepasos(
-                    actividad.esquemaRepaso
+                    actividad.esquemaRepaso,
+                    actividad.tipo
                 );
+
 
             const completados =
                 numerosCompletadosPorActividad.get(
@@ -4641,8 +4738,9 @@ function construirContextoPlanificacionGlobal(
 
                     return Boolean(
                         actividad &&
-                        obtenerMaxRepasos(
-                            actividad.esquemaRepaso
+                    obtenerMaxRepasos(
+                        actividad.esquemaRepaso,
+                        actividad.tipo
                         ) >= 1
                     );
 
@@ -6751,9 +6849,11 @@ function planificarSesionesVorazHistorica(
                     actividad => {
 
                         const maxRepasosActividad =
-                            obtenerMaxRepasos(
-                                actividad.esquemaRepaso
-                            );
+                        obtenerMaxRepasos(
+                            actividad.esquemaRepaso,
+                            actividad.tipo
+                        );
+
 
                         if (
                             numeroRepaso >
@@ -9133,8 +9233,10 @@ function limpiarSesionesInvalidas(
                  */
                 const maxRepasosActividad =
                     obtenerMaxRepasos(
-                        actividad.esquemaRepaso
-                    );
+                    actividad.esquemaRepaso,
+                    actividad.tipo
+                );
+
 
                 if (
                     Number(sesion.numeroRepaso) >
@@ -10251,7 +10353,12 @@ function renderizarCronogramaRepasos() {
 
 
     const sesiones =
-        [...estadoRepasos.sesiones]
+        estadoRepasos.sesiones
+            .filter(
+                sesion =>
+                    !sesion ||
+                    sesion.archivada !== true
+            )
             .sort(
                 (
                     a,
@@ -10760,26 +10867,36 @@ async function marcarRepasoCompletado(
         );
 
 
-    sesion.estado =
+        sesion.estado =
         "completado";
-
 
     sesion.completadoEn =
         new Date()
             .toISOString();
 
+    const teniaArchivada =
+        Object.prototype.hasOwnProperty.call(
+            sesion,
+            "archivada"
+        );
+
+    const archivadaAnterior =
+        sesion.archivada;
+
+    sesion.archivada =
+        true;
 
     const guardado =
         guardarSesionesRepaso();
+
 
 
     if (
         !guardado
     ) {
 
-        sesion.estado =
+                sesion.estado =
             estadoAnterior;
-
 
         if (
             teniaCompletadoEn
@@ -10795,6 +10912,19 @@ async function marcarRepasoCompletado(
 
         }
 
+        if (
+            teniaArchivada
+        ) {
+
+            sesion.archivada =
+                archivadaAnterior;
+
+        }
+        else {
+
+            delete sesion.archivada;
+
+        }
 
         try {
 
@@ -11543,5 +11673,159 @@ if (
 
     window.regenerarRepasosSeguro =
         regenerarRepasosSeguro;
+
+}
+
+function renderizarHistorialArchivado() {
+
+    const tbody =
+        document.getElementById(
+            "tabla-historial-body"
+        );
+
+    if (!tbody) {
+        return;
+    }
+
+    tbody.innerHTML = "";
+
+    const archivadas =
+        estadoRepasos.sesiones
+            .filter(
+                sesion =>
+                    sesion &&
+                    sesion.estado === "completado" &&
+                    sesion.archivada === true
+            )
+            .sort(
+                (a, b) =>
+                    convertirAFecha(
+                        b.completadoEn
+                    ) -
+                    convertirAFecha(
+                        a.completadoEn
+                    )
+            );
+
+    if (
+        archivadas.length === 0
+    ) {
+
+        const tr =
+            document.createElement("tr");
+
+        const td =
+            document.createElement("td");
+
+        td.className =
+            "empty-message";
+
+        td.colSpan =
+            4;
+
+        td.textContent =
+            "No hay repasos archivados.";
+
+        tr.appendChild(td);
+
+        tbody.appendChild(tr);
+
+        return;
+
+    }
+
+    archivadas.forEach(
+        sesion => {
+
+            const tr =
+                document.createElement("tr");
+
+            const tdRepaso =
+                document.createElement("td");
+
+            tdRepaso.textContent =
+                `Repaso ${sesion.numeroRepaso}\u00a0\u2014\u00a0${sesion.actividad || "Actividad"}`;
+
+            const tdMateria =
+                document.createElement("td");
+
+            tdMateria.textContent =
+                sesion.materia || "";
+
+            const tdFecha =
+                document.createElement("td");
+
+            const fecha =
+                convertirAFecha(
+                    sesion.completadoEn
+                );
+
+            tdFecha.textContent =
+                fecha
+                    ? fecha.toLocaleString(
+                        "es-CO",
+                        {
+                            dateStyle: "medium",
+                            timeStyle: "short"
+                        }
+                    )
+                    : "—";
+
+            const tdAccion =
+                document.createElement("td");
+
+            const boton =
+                document.createElement("button");
+
+            boton.type =
+                "button";
+
+            boton.className =
+                "btn-action";
+
+            boton.textContent =
+                "↩️ Restaurar";
+
+            boton.setAttribute(
+                "aria-label",
+                "Restaurar repaso al cronograma"
+            );
+
+            boton.addEventListener(
+                "click",
+                () => {
+
+                    restaurarSesionArchivada(
+                        sesion.id
+                    )
+                        .catch(
+                            error => {
+
+                                console.error(
+                                    "❌ Error inesperado al restaurar el repaso:",
+                                    error
+                                );
+
+                                alert(
+                                    "Ocurrió un error inesperado al restaurar el repaso."
+                                );
+
+                            }
+                        );
+
+                }
+            );
+
+            tdAccion.appendChild(boton);
+
+            tr.appendChild(tdRepaso);
+            tr.appendChild(tdMateria);
+            tr.appendChild(tdFecha);
+            tr.appendChild(tdAccion);
+
+            tbody.appendChild(tr);
+
+        }
+    );
 
 }
