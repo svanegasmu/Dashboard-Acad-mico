@@ -163,6 +163,9 @@ function inicializarRepasos() {
         "🧠 Inicializando motor de repasos..."
     );
 
+    inicializarVaciarHistorial();
+
+
     const cargadas =
         cargarSesionesRepaso();
 
@@ -4658,10 +4661,16 @@ function construirContextoPlanificacionGlobal(
                 );
 
 
+                        const esArchivadaCompletada =
+                sesion.estado ===
+                "completado" &&
+                sesion.archivada === true;
+
             if (
                 intervalo &&
                 intervalo.fin >
-                ahoraMs
+                ahoraMs &&
+                !esArchivadaCompletada
             ) {
 
                 ocupacionFija.push(
@@ -4669,6 +4678,7 @@ function construirContextoPlanificacionGlobal(
                 );
 
             }
+
 
 
             const actividadId =
@@ -9439,22 +9449,12 @@ function bloqueEstaOcupado(
             if (!sesion) {
                 return false;
             }
-            /*
-             * Una sesión archivada ya terminó su
-             * ciclo: su bloque recurrente queda
-             * libre para la planificación futura.
-             */
-            if (
+             if (
                 sesion.archivada === true
             ) {
                 return false;
             }
-            /*
-             * Las sesiones completadas no archivadas
-             * mantienen ocupado el bloque.
-             */
             const inicioSesion =
-
                 convertirAFecha(
                     sesion.fechaProgramada
                 );
@@ -11771,6 +11771,156 @@ if (
         regenerarRepasosSeguro;
 
 }
+
+/* =========================================================
+   VACIAR HISTORIAL ARCHIVADO
+   ========================================================= */
+
+async function vaciarHistorialArchivado() {
+
+    const esArchivada =
+        sesion =>
+            Boolean(sesion) &&
+            sesion.estado === "completado" &&
+            sesion.archivada === true;
+
+
+    const cantidad =
+        estadoRepasos.sesiones.filter(
+            esArchivada
+        ).length;
+
+
+    if (
+        cantidad === 0
+    ) {
+
+        alert(
+            "No hay repasos archivados para vaciar."
+        );
+
+        return;
+
+    }
+
+
+    const confirmar =
+        confirm(
+            `¿Eliminar definitivamente ${cantidad} repaso(s) archivado(s)? Esta acción no se puede deshacer y libera su disponibilidad.`
+        );
+
+
+    if (
+        !confirmar
+    ) {
+        return;
+    }
+
+
+    const sesionesAnteriores =
+        estadoRepasos.sesiones;
+
+
+    estadoRepasos.sesiones =
+        sesionesAnteriores.filter(
+            sesion => !esArchivada(sesion)
+        );
+
+
+    const guardado =
+        guardarSesionesRepaso();
+
+
+    if (
+        !guardado
+    ) {
+
+        estadoRepasos.sesiones =
+            sesionesAnteriores;
+
+        aplicarInvalidacionesPendientes();
+
+        alert(
+            "No se pudo vaciar el historial. Los datos se conservaron."
+        );
+
+        return;
+
+    }
+
+
+    try {
+
+        renderizarCronogramaRepasos();
+
+    }
+    catch (error) {
+
+        console.error(
+            "❌ No se pudo actualizar la interfaz tras vaciar el historial:",
+            error
+        );
+
+    }
+
+
+    try {
+
+        await regenerarRepasosSeguro(
+            estadoRepasos.actividades
+        );
+
+    }
+    catch (error) {
+
+        console.error(
+            "❌ No se pudo regenerar el cronograma tras vaciar el historial:",
+            error
+        );
+
+    }
+
+}
+
+
+function inicializarVaciarHistorial() {
+
+    const boton =
+        document.getElementById(
+            "btn-vaciar-historial"
+        );
+
+
+    if (!boton) {
+        return;
+    }
+
+
+    boton.addEventListener(
+        "click",
+        () => {
+
+            vaciarHistorialArchivado()
+                .catch(
+                    error => {
+
+                        console.error(
+                            "❌ Error inesperado al vaciar el historial:",
+                            error
+                        );
+
+                        alert(
+                            "Ocurrió un error inesperado al vaciar el historial."
+                        );
+
+                    }
+                );
+
+        }
+    );
+
+}
+
 
 function renderizarHistorialArchivado() {
 
