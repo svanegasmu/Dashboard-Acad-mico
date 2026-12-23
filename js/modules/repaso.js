@@ -4661,7 +4661,7 @@ function construirContextoPlanificacionGlobal(
                 );
 
 
-                        const esArchivadaCompletada =
+            const esArchivadaCompletada =
                 sesion.estado ===
                 "completado" &&
                 sesion.archivada === true;
