@@ -47,6 +47,11 @@
     margin-bottom: var(--space-lg);
 }
 
+.section-header.h-archivado {
+    display: flex;
+    justify-content: space-between;
+}
+
 .section-header h1 {
     margin-bottom: .4rem;
 }
