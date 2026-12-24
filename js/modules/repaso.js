@@ -11887,6 +11887,209 @@ async function vaciarHistorialArchivado() {
 
 }
 
+/* =========================================================
+   RESTAURAR SESIÓN ARCHIVADA
+   ========================================================= */
+
+async function restaurarSesionArchivada(
+    id
+) {
+
+    const sesion =
+        estadoRepasos.sesiones.find(
+            item =>
+                String(item.id) ===
+                String(id)
+        );
+
+    if (
+        !sesion
+    ) {
+
+        console.warn(
+            "⚠️ No se encontró la sesión a restaurar:",
+            id
+        );
+
+        return;
+
+    }
+
+    if (
+        sesion.estado !==
+            "completado" ||
+        sesion.archivada !==
+            true
+    ) {
+
+        return;
+
+    }
+
+    const estadoAnterior =
+        sesion.estado;
+
+    const completadoEnAnterior =
+        sesion.completadoEn;
+
+    const teniaCompletadoEn =
+        Object.prototype.hasOwnProperty.call(
+            sesion,
+            "completadoEn"
+        );
+
+    const archivadaAnterior =
+        sesion.archivada;
+
+    const teniaArchivada =
+        Object.prototype.hasOwnProperty.call(
+            sesion,
+            "archivada"
+        );
+
+    sesion.estado =
+        "pendiente";
+
+    delete sesion.completadoEn;
+
+    delete sesion.archivada;
+
+    const guardado =
+        guardarSesionesRepaso();
+
+    if (
+        !guardado
+    ) {
+
+        sesion.estado =
+            estadoAnterior;
+
+        if (
+            teniaCompletadoEn
+        ) {
+
+            sesion.completadoEn =
+                completadoEnAnterior;
+
+        }
+        else {
+
+            delete sesion.completadoEn;
+
+        }
+
+        if (
+            teniaArchivada
+        ) {
+
+            sesion.archivada =
+                archivadaAnterior;
+
+        }
+        else {
+
+            delete sesion.archivada;
+
+        }
+
+        alert(
+            "No se pudo restaurar el repaso. El estado anterior se mantuvo para evitar perder la información."
+        );
+
+        return;
+
+    }
+
+    let errorRender =
+        null;
+
+    let errorGeneracion =
+        null;
+
+    try {
+
+        renderizarCronogramaRepasos();
+        renderizarHistorialArchivado();
+
+    }
+    catch (error) {
+
+        errorRender =
+            error;
+
+        console.error(
+            "❌ No se pudo actualizar la interfaz tras restaurar el repaso:",
+            error
+        );
+
+    }
+
+    try {
+
+        await regenerarRepasosSeguro(
+            estadoRepasos.actividades
+        );
+
+    }
+    catch (error) {
+
+        errorGeneracion =
+            error;
+
+        console.error(
+            "❌ No se pudo regenerar el cronograma tras restaurar el repaso:",
+            error
+        );
+
+    }
+
+    if (
+        errorRender ||
+        errorGeneracion
+    ) {
+
+        let mensaje =
+            "El repaso se restauró, pero ";
+
+        if (
+            errorRender &&
+            errorGeneracion
+        ) {
+
+            mensaje +=
+                "no se pudo actualizar la interfaz ni el cronograma de repasos.";
+
+        }
+        else if (
+            errorRender
+        ) {
+
+            mensaje +=
+                "no se pudo actualizar la interfaz.";
+
+        }
+        else {
+
+            mensaje +=
+                "no se pudo actualizar el cronograma de repasos.";
+
+        }
+
+        alert(mensaje);
+
+    }
+
+}
+
+if (
+    typeof window !==
+    "undefined"
+) {
+
+    window.restaurarSesionArchivada =
+        restaurarSesionArchivada;
+
+}
 
 function inicializarVaciarHistorial() {
 
