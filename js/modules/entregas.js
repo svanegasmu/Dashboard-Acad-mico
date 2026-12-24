@@ -882,10 +882,9 @@ async function completarYEliminar(
 ) {
 
     const confirmar =
-        confirm(
+        await mostrarConfirmacion(
             `¿Deseas archivar "${nombreActividad}"?`
-        );
-
+    );
 
     if (!confirmar) {
         return;

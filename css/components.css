@@ -642,6 +642,27 @@ border:
     transform: scale(0.98);
 }
 
+.btn-modal-secundario {
+    background-color: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    padding: var(--space-sm) var(--space-lg);
+    border-radius: var(--radius-md);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color var(--transition), border-color var(--transition);
+}
+
+.btn-modal-secundario:hover {
+    color: var(--text-main);
+    border-color: var(--text-muted);
+}
+
+.btn-modal-secundario:active {
+    transform: scale(0.98);
+}
+
 @keyframes fadeIn {
     from {
         opacity: 0;

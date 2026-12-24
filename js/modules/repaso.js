@@ -155,6 +155,114 @@ function mostrarMensaje(texto) {
 
 }
 
+/* =========================================================
+   MODAL DE CONFIRMACIÓN PERSONALIZADO
+========================================================== */
+
+function mostrarConfirmacion(texto) {
+
+    return new Promise(
+        resolve => {
+
+            const modal =
+                document.getElementById(
+                    "modal-confirmacion"
+                );
+
+            const textoElemento =
+                document.getElementById(
+                    "modal-confirmacion-texto"
+                );
+
+            const botonAceptar =
+                document.getElementById(
+                    "modal-confirmacion-aceptar"
+                );
+
+            const botonCancelar =
+                document.getElementById(
+                    "modal-confirmacion-cancelar"
+                );
+
+            if (
+                !modal ||
+                !textoElemento ||
+                !botonAceptar ||
+                !botonCancelar
+            ) {
+
+                console.error(
+                    "❌ No se encontró el contenedor del modal de confirmación"
+                );
+
+                resolve(
+                    confirm(texto)
+                );
+                return;
+
+            }
+
+            textoElemento.textContent =
+                texto;
+
+            modal.classList.add(
+                "activo"
+            );
+
+            modal.setAttribute(
+                "aria-hidden",
+                "false"
+            );
+
+            const cerrar =
+                resultado => {
+
+                    modal.classList.remove(
+                        "activo"
+                    );
+
+                    modal.setAttribute(
+                        "aria-hidden",
+                        "true"
+                    );
+
+                    botonAceptar.removeEventListener(
+                        "click",
+                        alAceptar
+                    );
+
+                    botonCancelar.removeEventListener(
+                        "click",
+                        alCancelar
+                    );
+
+                    resolve(resultado);
+
+                };
+
+            const alAceptar =
+                () =>
+                    cerrar(true);
+
+            const alCancelar =
+                () =>
+                    cerrar(false);
+
+            botonAceptar.addEventListener(
+                "click",
+                alAceptar
+            );
+
+            botonCancelar.addEventListener(
+                "click",
+                alCancelar
+            );
+
+        }
+    );
+
+}
+
 function obtenerMaxRepasos(esquema, tipo) {
 
     const normalizado =
@@ -11883,10 +11991,9 @@ async function vaciarHistorialArchivado() {
 
 
     const confirmar =
-        confirm(
+        await mostrarConfirmacion(
             `¿Eliminar definitivamente ${cantidad} repaso(s) archivado(s)? Esta acción no se puede deshacer y libera su disponibilidad.`
-        );
-
+    );
 
     if (
         !confirmar

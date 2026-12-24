@@ -315,26 +315,21 @@ function renderizarDisponibilidadTemporal() {
 
                 boton.addEventListener(
                     "click",
-                    () => {
-
+                    async () => {
                         const confirmar =
-                            confirm(
-                                "¿Eliminar esta disponibilidad temporal?"
-                            );
-
+                        await mostrarConfirmacion(
+                            "¿Eliminar esta disponibilidad temporal?"
+                        );
 
                         if (!confirmar) {
                             return;
                         }
-
-
+                    
                         eliminarDisponibilidadTemporal(
                             bloque.id
                         );
-
                     }
                 );
-
 
                 tbody.appendChild(
                     tr
@@ -717,30 +712,24 @@ function renderizarExcepciones() {
 
             boton.addEventListener(
                 "click",
-                () => {
-
+                async () => {
                     const confirmar =
-                        confirm(
+                        await mostrarConfirmacion(
                             "¿Restaurar este bloque para esa fecha?"
                         );
-
-
+                    
                     if (!confirmar) {
                         return;
                     }
-
-
+                
                     restaurarDisponibilidadRecurrente(
                         excepcion.horarioId,
                         excepcion.fecha
                     );
-
-
+                
                     renderizarExcepciones();
-
                 }
             );
-
 
             tbody.appendChild(
                 tr
