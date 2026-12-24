@@ -173,14 +173,14 @@ async function manejarFormularioDisponibilidadTemporal(
             errorRecalculo
         ) {
 
-            alert(
+            mostrarMensaje(
                 "Disponibilidad temporal agregada correctamente, pero no se pudo actualizar el cronograma de repasos."
             );
 
         }
         else {
 
-            alert(
+            mostrarMensaje(
                 "Disponibilidad temporal agregada correctamente."
             );
 
@@ -195,7 +195,7 @@ async function manejarFormularioDisponibilidadTemporal(
         );
 
 
-        alert(
+        mostrarMensaje(
             error.message
         );
 
@@ -388,7 +388,7 @@ function eliminarDisponibilidadTemporal(
                         );
 
 
-                        alert(
+                        mostrarMensaje(
                             "Disponibilidad temporal eliminada correctamente, pero no se pudo actualizar el cronograma de repasos."
                         );
 
@@ -405,7 +405,7 @@ function eliminarDisponibilidadTemporal(
             error
         );
 
-        alert(
+        mostrarMensaje(
             error.message
         );
 
@@ -458,7 +458,7 @@ async function manejarFormularioExcepcion(
 
     if (!horarioId) {
 
-        alert(
+        mostrarMensaje(
             "Selecciona un bloque recurrente."
         );
 
@@ -468,7 +468,7 @@ async function manejarFormularioExcepcion(
 
     if (!fecha) {
 
-        alert(
+        mostrarMensaje(
             "Selecciona una fecha."
         );
 
@@ -482,7 +482,7 @@ async function manejarFormularioExcepcion(
         );
 
         if (!cancelacionCreada) {
-            alert("El bloque ya estaba cancelado para esa fecha.");
+            mostrarMensaje("El bloque ya estaba cancelado para esa fecha.");
             return;
         }
 
@@ -505,16 +505,16 @@ async function manejarFormularioExcepcion(
         }
 
         if (errorRecalculo) {
-            alert(
+            mostrarMensaje(
                 "El bloque fue cancelado para esa fecha, pero no se pudo actualizar el cronograma de repasos."
             );
         } else {
-            alert("El bloque fue cancelado para esa fecha.");
+            mostrarMensaje("El bloque fue cancelado para esa fecha.");
         }
 
     } catch (error) {
         console.error("Error al registrar excepción:", error);
-        alert(error.message);
+        mostrarMensaje(error.message);
     }
 }
 
@@ -812,7 +812,7 @@ function restaurarDisponibilidadRecurrente(
                         );
 
 
-                        alert(
+                        mostrarMensaje(
                             "Disponibilidad recurrente restaurada correctamente, pero no se pudo actualizar el cronograma de repasos."
                         );
 
@@ -832,7 +832,7 @@ function restaurarDisponibilidadRecurrente(
             error
         );
 
-        alert(
+        mostrarMensaje(
             error.message
         );
 

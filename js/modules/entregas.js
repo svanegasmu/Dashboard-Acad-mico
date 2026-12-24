@@ -335,7 +335,7 @@ async function enviarANotion(event) {
 
     if (!actividad) {
 
-        alert(
+        mostrarMensaje(
             "Debes ingresar el nombre de la actividad."
         );
 
@@ -345,7 +345,7 @@ async function enviarANotion(event) {
 
     if (!materia) {
 
-        alert(
+        mostrarMensaje(
             "Debes ingresar la materia."
         );
 
@@ -355,7 +355,7 @@ async function enviarANotion(event) {
 
     if (!fechaEntrega) {
 
-        alert(
+        mostrarMensaje(
             "Debes ingresar una fecha de entrega."
         );
 
@@ -373,7 +373,7 @@ if (
     fechaEntregaObjeto <= new Date()
 ) {
 
-    alert(
+    mostrarMensaje(
         "La fecha y hora de entrega deben ser futuras."
     );
 
@@ -510,7 +510,7 @@ switchTab(
 );
 
 
-alert(
+mostrarMensaje(
     "Actividad creada y cronograma actualizado correctamente."
 );
 
@@ -528,7 +528,7 @@ alert(
             actividadCreadaEnNotion
         ) {
 
-            alert(
+            mostrarMensaje(
                 "La actividad fue creada en Notion, pero no se pudo actualizar el cronograma local. " +
                 "No es necesario volver a crearla."
             );
@@ -536,7 +536,7 @@ alert(
         }
         else {
 
-            alert(
+            mostrarMensaje(
                 "No se pudo registrar la actividad: " +
                 error.message
             );
@@ -589,7 +589,7 @@ async function reprogramarTarea(
         !/^\d{4}-\d{2}-\d{2}$/.test(fecha)
     ) {
 
-        alert(
+        mostrarMensaje(
             "La fecha debe tener el formato AAAA-MM-DD."
         );
 
@@ -601,7 +601,7 @@ async function reprogramarTarea(
         !/^\d{2}:\d{2}$/.test(hora)
     ) {
 
-        alert(
+        mostrarMensaje(
             "La hora debe tener el formato HH:MM."
         );
 
@@ -627,7 +627,7 @@ async function reprogramarTarea(
         fechaFinalObjeto <= new Date()
     ) {
 
-        alert(
+        mostrarMensaje(
             "La fecha y hora de entrega deben ser futuras."
         );
 
@@ -815,14 +815,14 @@ async function reprogramarTarea(
             falloPersistenciaInvalidacion
         ) {
 
-            alert(
+            mostrarMensaje(
                 "La actividad fue reprogramada en Notion, pero no se pudo completar el guardado local de la invalidación de repasos. La invalidación queda pendiente y se aplicará en el próximo guardado exitoso. Si el almacenamiento local continúa fallando, las sesiones podrían reaparecer al recargar."
             );
 
         }
         else {
 
-            alert(
+            mostrarMensaje(
                 "Actividad reprogramada correctamente."
             );
 
@@ -846,14 +846,14 @@ async function reprogramarTarea(
                 )
             ) {
 
-                alert(
+                mostrarMensaje(
                     "La actividad fue reprogramada en Notion, pero no se pudo completar el guardado local de la invalidación de repasos. La invalidación queda pendiente. No es necesario volver a reprogramarla."
                 );
 
             }
             else {
 
-                alert(
+                mostrarMensaje(
                     "La actividad fue reprogramada en Notion, pero no se pudo actualizar el cronograma local. " +
                     "No es necesario volver a reprogramarla."
                 );
@@ -863,7 +863,7 @@ async function reprogramarTarea(
         }
         else {
 
-            alert(
+            mostrarMensaje(
                 "Ocurrió un error al reprogramar la actividad."
             );
 
@@ -1085,14 +1085,14 @@ async function completarYEliminar(
         falloPersistenciaInvalidacion
     ) {
 
-        alert(
+        mostrarMensaje(
             "La actividad fue archivada en Notion, pero no se pudo completar el guardado local de la invalidación de repasos. La invalidación queda pendiente y se aplicará en el próximo guardado exitoso. Si el almacenamiento local continúa fallando, las sesiones podrían reaparecer al recargar."
         );
 
     }
     else {
 
-        alert(
+        mostrarMensaje(
             "Actividad archivada correctamente."
         );
 
@@ -1117,14 +1117,14 @@ catch (error) {
             )
         ) {
 
-            alert(
+            mostrarMensaje(
                 "La actividad fue archivada en Notion, pero no se pudo completar el guardado local de la invalidación de repasos. La invalidación queda pendiente. No es necesario volver a archivarla."
             );
 
         }
         else {
 
-            alert(
+            mostrarMensaje(
                 "La actividad fue archivada en Notion, pero no se pudo actualizar el cronograma local. " +
                 "No es necesario volver a archivarla."
             );
@@ -1134,7 +1134,7 @@ catch (error) {
     }
     else {
 
-        alert(
+        mostrarMensaje(
             "No se pudo archivar la actividad:\n" +
             error.message
         );

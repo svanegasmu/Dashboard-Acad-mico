@@ -312,7 +312,7 @@ function eliminarBloqueHorario(id) {
                     );
 
 
-                    alert(
+                    mostrarMensaje(
                         "Horario eliminado correctamente, pero no se pudo actualizar el cronograma de repasos."
                     );
 
@@ -527,7 +527,7 @@ function guardarBloqueHorario(event) {
         !horaFin
     ) {
 
-        alert(
+        mostrarMensaje(
             "Completa todos los campos del horario."
         );
 
@@ -553,7 +553,7 @@ function guardarBloqueHorario(event) {
         fin === null
     ) {
 
-        alert(
+        mostrarMensaje(
             "Las horas indicadas no son válidas."
         );
 
@@ -566,7 +566,7 @@ function guardarBloqueHorario(event) {
         inicio >= fin
     ) {
 
-        alert(
+        mostrarMensaje(
             "La hora de inicio debe ser anterior a la hora de fin."
         );
 
@@ -633,7 +633,7 @@ function guardarBloqueHorario(event) {
         existeConflicto
     ) {
 
-        alert(
+        mostrarMensaje(
             "El horario se superpone con otro bloque del mismo día."
         );
 
@@ -713,7 +713,7 @@ function guardarBloqueHorario(event) {
                     );
 
 
-                    alert(
+                    mostrarMensaje(
                         "Horario agregado correctamente, pero no se pudo actualizar el cronograma de repasos."
                     );
 
