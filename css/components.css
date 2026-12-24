@@ -570,3 +570,94 @@ border:
     }
 
 }
+
+/* =========================================================
+   MODAL DE MENSAJES PERSONALIZADO
+========================================================== */
+
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    backdrop-filter: blur(4px);
+    animation: fadeIn 0.3s ease;
+}
+
+.modal-overlay.activo {
+    display: flex;
+}
+
+.modal-contenido {
+    background-color: var(--card-bg);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md), 0 20px 60px rgba(0, 0, 0, 0.5);
+    max-width: 500px;
+    width: 90%;
+    padding: var(--space-lg);
+    border: 1px solid var(--border-color);
+    animation: slideUp 0.3s ease;
+}
+
+.modal-cuerpo {
+    margin-bottom: var(--space-lg);
+}
+
+.modal-cuerpo p {
+    font-size: 1.1rem;
+    line-height: 1.6;
+    color: var(--text-main);
+    text-align: center;
+}
+
+.modal-pie {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-md);
+}
+
+.btn-modal-primario {
+    background-color: var(--accent-color);
+    color: #0f172a;
+    border: none;
+    padding: var(--space-sm) var(--space-lg);
+    border-radius: var(--radius-md);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--transition);
+}
+
+.btn-modal-primario:hover {
+    background-color: #06b6d4;
+}
+
+.btn-modal-primario:active {
+    transform: scale(0.98);
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes slideUp {
+    from {
+        transform: translateY(30px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}

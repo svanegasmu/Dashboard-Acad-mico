@@ -81,6 +81,80 @@ const CONFIG_REPASOS = {
  * @returns {number} - Máximo de repasos (0, 1, 2, 4)
  */
 
+/* =========================================================
+   MODAL DE MENSAJES PERSONALIZADO
+========================================================== */
+
+function mostrarMensaje(texto) {
+
+    const modal =
+        document.getElementById(
+            "modal-mensaje"
+        );
+
+    const textoElemento =
+        document.getElementById(
+            "modal-texto"
+        );
+
+    const botonAceptar =
+        document.getElementById(
+            "modal-boton-aceptar"
+        );
+
+    if (
+        !modal ||
+        !textoElemento ||
+        !botonAceptar
+    ) {
+
+        console.error(
+            "❌ No se encontró el contenedor del modal de mensajes"
+        );
+
+        alert(texto);
+        return;
+
+    }
+
+    textoElemento.textContent =
+        texto;
+
+    modal.classList.add(
+        "activo"
+    );
+
+    modal.setAttribute(
+        "aria-hidden",
+        "false"
+    );
+
+    const cerrarModal =
+        () => {
+
+            modal.classList.remove(
+                "activo"
+            );
+
+            modal.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+
+            botonAceptar.removeEventListener(
+                "click",
+                cerrarModal
+            );
+
+        };
+
+    botonAceptar.addEventListener(
+        "click",
+        cerrarModal
+    );
+
+}
+
 function obtenerMaxRepasos(esquema, tipo) {
 
     const normalizado =
