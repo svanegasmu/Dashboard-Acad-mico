@@ -179,6 +179,7 @@ function inicializarRepasos() {
     purgarArchivadasVencidas();
 
     renderizarCronogramaRepasos();
+    renderizarHistorialArchivado();
 
     return true;
 
@@ -1524,6 +1525,7 @@ async function generarCronogramaRepasos(
 
 
             renderizarCronogramaRepasos();
+            renderizarHistorialArchivado();
 
             return;
         }
@@ -1621,9 +1623,8 @@ async function generarCronogramaRepasos(
 
         limpiarErrorPlanificacion();
 
-
         renderizarCronogramaRepasos();
-
+        renderizarHistorialArchivado();
 
         console.log(
             "✅ Cronograma generado:",
@@ -9748,6 +9749,7 @@ function renderizarCronogramaTrasErrorPlanificacion() {
     try {
 
         renderizarCronogramaRepasos();
+        renderizarHistorialArchivado();
 
     }
     catch (error) {
@@ -10997,6 +10999,7 @@ async function marcarRepasoCompletado(
         try {
 
             renderizarCronogramaRepasos();
+            renderizarHistorialArchivado();
 
         }
         catch (error) {
@@ -11028,6 +11031,7 @@ async function marcarRepasoCompletado(
     try {
 
         renderizarCronogramaRepasos();
+        renderizarHistorialArchivado();
 
     }
     catch (error) {
@@ -11852,6 +11856,7 @@ async function vaciarHistorialArchivado() {
     try {
 
         renderizarCronogramaRepasos();
+        renderizarHistorialArchivado();
 
     }
     catch (error) {
