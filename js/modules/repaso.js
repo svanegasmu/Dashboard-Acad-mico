@@ -324,7 +324,7 @@ function cargarSesionesRepaso() {
             );
 
 
-            alert(
+            mostrarMensaje(
                 "No se pudo recuperar el historial de repasos porque los datos guardados tienen una estructura inválida. " +
                 "No se modificará el contenido almacenado; el cronograma de repasos no se actualizará hasta corregirlo."
             );
@@ -398,7 +398,7 @@ function cargarSesionesRepaso() {
             true;
 
 
-        alert(
+        mostrarMensaje(
             "No se pudo recuperar el historial de repasos porque los datos guardados están dañados o no se pueden leer. " +
             "No se modificará el contenido almacenado; el cronograma de repasos no se actualizará hasta corregirlo."
         );
@@ -10851,7 +10851,7 @@ function crearFilaRepaso(
                             );
 
 
-                            alert(
+                            mostrarMensaje(
                                 "Ocurrió un error inesperado al completar el repaso."
                             );
 
@@ -11086,7 +11086,7 @@ async function marcarRepasoCompletado(
         }
 
 
-        alert(
+        mostrarMensaje(
             "No se pudo guardar el repaso completado. El estado anterior se mantuvo para evitar perder la información."
         );
 
@@ -11189,7 +11189,7 @@ async function marcarRepasoCompletado(
         }
 
 
-        alert(mensaje);
+        mostrarMensaje(mensaje);
     }
 
      if (
@@ -11873,7 +11873,7 @@ async function vaciarHistorialArchivado() {
         cantidad === 0
     ) {
 
-        alert(
+        mostrarMensaje(
             "No hay repasos archivados para vaciar."
         );
 
@@ -11918,7 +11918,7 @@ async function vaciarHistorialArchivado() {
 
         aplicarInvalidacionesPendientes();
 
-        alert(
+        mostrarMensaje(
             "No se pudo vaciar el historial. Los datos se conservaron."
         );
 
@@ -12066,7 +12066,7 @@ async function restaurarSesionArchivada(
 
         }
 
-        alert(
+        mostrarMensaje(
             "No se pudo restaurar el repaso. El estado anterior se mantuvo para evitar perder la información."
         );
 
@@ -12149,7 +12149,7 @@ async function restaurarSesionArchivada(
 
         }
 
-        alert(mensaje);
+        mostrarMensaje(mensaje);
 
     }
 
@@ -12191,7 +12191,7 @@ function inicializarVaciarHistorial() {
                             error
                         );
 
-                        alert(
+                        mostrarMensaje(
                             "Ocurrió un error inesperado al vaciar el historial."
                         );
 
@@ -12334,7 +12334,7 @@ function renderizarHistorialArchivado() {
                                     error
                                 );
 
-                                alert(
+                                mostrarMensaje(
                                     "Ocurrió un error inesperado al restaurar el repaso."
                                 );
 
