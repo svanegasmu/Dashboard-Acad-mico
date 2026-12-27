@@ -22,7 +22,7 @@ compatibility_date = "2024-11-01"
 # ---------------------------------------------------------------------
 [[kv_namespaces]]
 binding = "OAUTH_KV"
-id = "REEMPLAZAR_CON_EL_ID_DEL_KV"   # <-- pega aquí el id que devuelve `wrangler kv namespace create OAUTH_KV`
+id = "18d50c1ed8f4413fa51df49e6145d5d7"   # <-- pega aquí el id que devuelve `wrangler kv namespace create OAUTH_KV`
 
 # ---------------------------------------------------------------------
 # Variables públicas (visibles en el dashboard; NO secretos)
