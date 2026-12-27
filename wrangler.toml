@@ -1,0 +1,42 @@
+# =====================================================================
+# Wrangler config — Worker OAuth (Academic Hub, Fase 1)
+#
+# Este worker es NUEVO y corre en paralelo al worker de producción
+# (js/backend/worker.js). NO reemplaza al de producción.
+#
+# Despliegue:  wrangler deploy
+# =====================================================================
+
+name = "academic-hub-api-oauth"
+main = "js/backend/worker-oauth.js"
+compatibility_date = "2024-11-01"
+
+# ---------------------------------------------------------------------
+# KV Namespace
+#
+# Crea el namespace una sola vez con:
+#   wrangler kv namespace create OAUTH_KV
+#
+# Wrangler imprimirá un "id". REEMPLAZA el placeholder de abajo por ese
+# id real antes de desplegar.
+# ---------------------------------------------------------------------
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "REEMPLAZAR_CON_EL_ID_DEL_KV"   # <-- pega aquí el id que devuelve `wrangler kv namespace create OAUTH_KV`
+
+# ---------------------------------------------------------------------
+# Variables públicas (visibles en el dashboard; NO secretos)
+# ---------------------------------------------------------------------
+[vars]
+NOTION_CLIENT_ID = "441d872b-594c-8152-91e5-00370413f041"
+REDIRECT_URI = "https://academic-hub-api-oauth.svanegasmu.workers.dev/"
+FRONTEND_ORIGIN = "https://dashboard-academico.svanegasmu.workers.dev"
+
+# ---------------------------------------------------------------------
+# SECRETO — NOTION_CLIENT_SECRET
+#
+# NUNCA se escribe aquí ni en ningún archivo del repo.
+# Se configura una sola vez con:
+#   wrangler secret put NOTION_CLIENT_SECRET
+# y el worker lo lee desde env.NOTION_CLIENT_SECRET.
+# ---------------------------------------------------------------------

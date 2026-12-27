@@ -20,6 +20,23 @@ async function inicializarAplicacion() {
         "🎓 Academic Hub iniciando..."
     );
 
+
+    /*
+     * Gate de autenticación (solo entorno de desarrollo
+     * con OAuth).
+     *
+     * Si no supera el gate, la función retorna y no se
+     * inicializa ningún módulo ni se cargan entregas.
+     */
+    const sesionValida =
+        await aplicarGateAutenticacion();
+
+
+    if (!sesionValida) {
+        return;
+    }
+
+
     try {
 
         inicializarNavegacion();
@@ -95,6 +112,216 @@ async function inicializarAplicacion() {
 
     }
     inicializarFiltrosMetricas();
+}
+
+
+/* =========================================================
+   AUTENTICACIÓN (GATE OAUTH)
+   ========================================================= */
+
+/**
+ * Aplica el gate de autenticación OAuth.
+ *
+ * Devuelve true cuando la aplicación puede continuar con
+ * su inicialización normal, y false cuando debe
+ * detenerse (sesión ausente en desarrollo).
+ *
+ * En producción el OAuth no aplica: CONFIG.auth.baseUrl
+ * queda vacío y comprobarSesion podría no existir si
+ * auth.js no se cargó, así que el gate se omite y la
+ * aplicación se comporta exactamente como hoy.
+ */
+async function aplicarGateAutenticacion() {
+
+    const oauthActivo =
+        typeof CONFIG !== "undefined" &&
+        CONFIG.auth &&
+        typeof CONFIG.auth.baseUrl === "string" &&
+        CONFIG.auth.baseUrl !== "";
+
+
+    /*
+     * Sin OAuth (producción) o sin auth.js cargado, no se
+     * bloquea: la aplicación sigue funcionando sin login.
+     */
+    if (
+        !oauthActivo ||
+        typeof comprobarSesion !== "function"
+    ) {
+
+        ocultarPantallaLogin();
+
+        return true;
+
+    }
+
+
+    /*
+     * Retorno del callback OAuth: limpiar el query param
+     * "auth=ok" para no reprocesarlo en futuras cargas.
+     */
+    if (
+        window.location.search.indexOf(
+            "auth=ok"
+        ) !== -1
+    ) {
+
+        history.replaceState(
+            null,
+            "",
+            window.location.pathname
+        );
+
+    }
+
+
+    const sesion =
+        await comprobarSesion();
+
+
+    if (
+        !sesion ||
+        !sesion.autenticado
+    ) {
+
+        mostrarPantallaLogin();
+
+        return false;
+
+    }
+
+
+    ocultarPantallaLogin();
+
+    return true;
+
+}
+
+
+/**
+ * Muestra la pantalla de login y oculta el contenido
+ * principal de la aplicación.
+ */
+function mostrarPantallaLogin() {
+
+    const pantalla =
+        document.getElementById(
+            "pantalla-login"
+        );
+
+
+    if (pantalla) {
+
+        pantalla.style.display =
+            "flex";
+
+        pantalla.setAttribute(
+            "aria-hidden",
+            "false"
+        );
+
+    }
+
+
+    const contenido =
+        document.querySelector(
+            ".main-content"
+        );
+
+    const barra =
+        document.querySelector(
+            ".sidebar"
+        );
+
+
+    if (contenido) {
+
+        contenido.style.display =
+            "none";
+
+    }
+
+
+    if (barra) {
+
+        barra.style.display =
+            "none";
+
+    }
+
+
+    const boton =
+        document.getElementById(
+            "btn-login-notion"
+        );
+
+
+    if (
+        boton &&
+        typeof iniciarSesionNotion === "function"
+    ) {
+
+        boton.addEventListener(
+            "click",
+            iniciarSesionNotion
+        );
+
+    }
+
+}
+
+
+/**
+ * Oculta la pantalla de login y restaura el contenido
+ * principal de la aplicación.
+ */
+function ocultarPantallaLogin() {
+
+    const pantalla =
+        document.getElementById(
+            "pantalla-login"
+        );
+
+
+    if (pantalla) {
+
+        pantalla.style.display =
+            "none";
+
+        pantalla.setAttribute(
+            "aria-hidden",
+            "true"
+        );
+
+    }
+
+
+    const contenido =
+        document.querySelector(
+            ".main-content"
+        );
+
+    const barra =
+        document.querySelector(
+            ".sidebar"
+        );
+
+
+    if (contenido) {
+
+        contenido.style.display =
+            "";
+
+    }
+
+
+    if (barra) {
+
+        barra.style.display =
+            "";
+
+    }
+
 }
 
 

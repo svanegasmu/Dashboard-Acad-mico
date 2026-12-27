@@ -1169,6 +1169,50 @@
     </div>
 </div>
 
+
+<!-- =========================================================
+     PANTALLA DE LOGIN (OAUTH NOTION)
+========================================================== -->
+
+<div
+    id="pantalla-login"
+    class="modal-overlay"
+    role="dialog"
+    aria-labelledby="titulo-login"
+    aria-hidden="true"
+    style="display: none;"
+>
+    <div class="modal-contenido">
+
+        <div class="modal-cuerpo">
+
+            <p>
+                <span aria-hidden="true">🎓</span>
+            </p>
+
+            <p id="titulo-login">
+                Inicia sesión para acceder a Academic Hub.
+            </p>
+
+        </div>
+
+        <div class="modal-pie">
+
+            <button
+                type="button"
+                id="btn-login-notion"
+                class="btn"
+            >
+                <span aria-hidden="true">🎓</span>
+                <span>Iniciar sesión con Notion</span>
+            </button>
+
+        </div>
+
+    </div>
+</div>
+
+
 <script src="js/config/config.js"></script>
 <script src="js/utils/utils.js"></script>
 <script src="js/services/api.js"></script>
@@ -1182,6 +1226,8 @@
 <script src="js/modules/disponibilidad-ui.js"></script>
 
 <script src="js/modules/repaso.js"></script>
+
+<script src="js/auth.js"></script>
 <script src="js/modules/app.js"></script>
 
 </body>
