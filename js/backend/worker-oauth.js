@@ -1,20 +1,29 @@
 /* =====================================================================
-   Worker OAuth — Academic Hub (Fase 1: OAuth base)
+   Worker OAuth — Academic Hub (Fase 2: seguridad, usuarios, sesiones)
 
    Worker NUEVO, en paralelo al de producción (worker.js). No lo
    reemplaza. Implementa el flujo OAuth público de Notion:
 
-     GET  /auth/login    -> redirige al consentimiento de Notion
-     GET  /               -> callback OAuth (si trae ?code&state) o health check
-     GET  /auth/session  -> estado de la sesión actual
-     POST /auth/logout   -> cierra la sesión
+     GET  /auth/login       -> redirige al consentimiento de Notion
+     GET  /                  -> callback OAuth (si trae ?code&state) o health check
+     GET  /auth/session     -> estado de la sesión actual
+     POST /auth/logout      -> cierra la sesión (conserva token y datos)
+     POST /auth/disconnect  -> revoca la conexión (conserva datos de Notion)
+
+   Fase 2 endurece:
+     - Persistencia en D1 (usuarios + conexiones).
+     - access_token cifrado con AES-GCM (crypto.subtle) antes de guardar.
+     - Sesión en KV bajo hash SHA-256 del sessionId (la cookie lleva el
+       sessionId en claro; la CLAVE en KV es session:<hash>).
 
    Configuración (se lee de env / wrangler.toml):
      env.NOTION_CLIENT_ID      (var pública)
      env.NOTION_CLIENT_SECRET  (SECRET: wrangler secret put ...)
+     env.ENCRYPTION_KEY        (SECRET: base64 de 32 bytes, AES-GCM)
      env.REDIRECT_URI          (var pública, raíz del worker)
      env.FRONTEND_ORIGIN       (var pública, origen exacto del frontend)
      env.OAUTH_KV              (binding KV)
+     env.DB                    (binding D1)
 ===================================================================== */
 
 
@@ -126,6 +135,478 @@ function leerCookie(
 
 
     return null;
+
+}
+
+
+/* ---------------------------------------------------------------------
+   Helpers base64 <-> ArrayBuffer
+
+   Trabajamos sobre bytes (no sobre strings UTF-16) para que el
+   cifrado y el transporte del IV/ciphertext sean deterministas.
+--------------------------------------------------------------------- */
+
+function base64ABuffer(
+    base64
+) {
+
+    const binario =
+        atob(base64);
+
+
+    const bytes =
+        new Uint8Array(
+            binario.length
+        );
+
+
+    for (
+        let i = 0;
+        i < binario.length;
+        i++
+    ) {
+
+        bytes[i] =
+            binario.charCodeAt(i);
+
+    }
+
+
+    return bytes.buffer;
+
+}
+
+
+function bufferABase64(
+    buffer
+) {
+
+    const bytes =
+        new Uint8Array(buffer);
+
+
+    let binario = "";
+
+
+    for (
+        let i = 0;
+        i < bytes.length;
+        i++
+    ) {
+
+        binario +=
+            String.fromCharCode(
+                bytes[i]
+            );
+
+    }
+
+
+    return btoa(binario);
+
+}
+
+
+/* ---------------------------------------------------------------------
+   Cifrado AES-GCM (crypto.subtle)
+
+   La clave maestra vive solo en env.ENCRYPTION_KEY (Secret), como
+   base64 de 32 bytes. El token cifrado se serializa como:
+       base64(iv) + "." + base64(ciphertext)
+--------------------------------------------------------------------- */
+
+async function importarClave(
+    env
+) {
+
+    const material =
+        base64ABuffer(
+            env.ENCRYPTION_KEY
+        );
+
+
+    return crypto.subtle.importKey(
+        "raw",
+        material,
+        {
+            name: "AES-GCM"
+        },
+        false,
+        [
+            "encrypt",
+            "decrypt"
+        ]
+    );
+
+}
+
+
+async function cifrarToken(
+    env,
+    textoPlano
+) {
+
+    const clave =
+        await importarClave(env);
+
+
+    const iv =
+        crypto.getRandomValues(
+            new Uint8Array(12)
+        );
+
+
+    const cifrado =
+        await crypto.subtle.encrypt(
+            {
+                name: "AES-GCM",
+                iv
+            },
+            clave,
+            new TextEncoder().encode(
+                textoPlano
+            )
+        );
+
+
+    return (
+        bufferABase64(iv.buffer) +
+        "." +
+        bufferABase64(cifrado)
+    );
+
+}
+
+
+async function descifrarToken(
+    env,
+    textoCifrado
+) {
+
+    try {
+
+        const [
+            ivBase64,
+            ctBase64
+        ] =
+            textoCifrado.split(".");
+
+
+        if (
+            !ivBase64 ||
+            !ctBase64
+        ) {
+
+            return null;
+
+        }
+
+
+        const clave =
+            await importarClave(env);
+
+
+        const iv =
+            new Uint8Array(
+                base64ABuffer(ivBase64)
+            );
+
+
+        const descifrado =
+            await crypto.subtle.decrypt(
+                {
+                    name: "AES-GCM",
+                    iv
+                },
+                clave,
+                base64ABuffer(ctBase64)
+            );
+
+
+        return new TextDecoder().decode(
+            descifrado
+        );
+
+    }
+    catch (error) {
+
+        console.error(
+            "Fallo al descifrar el token (clave o datos inválidos)."
+        );
+
+        return null;
+
+    }
+
+}
+
+
+/* ---------------------------------------------------------------------
+   Hash de sesión
+
+   SHA-256 del sessionId, devuelto como hex. La cookie lleva el
+   sessionId en claro; la CLAVE en KV es session:<hash>. Así un
+   volcado del KV no permite reconstruir cookies válidas.
+--------------------------------------------------------------------- */
+
+async function hashSesion(
+    sessionId
+) {
+
+    const digest =
+        await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(
+                sessionId
+            )
+        );
+
+
+    const bytes =
+        new Uint8Array(digest);
+
+
+    let hex = "";
+
+
+    for (
+        let i = 0;
+        i < bytes.length;
+        i++
+    ) {
+
+        hex +=
+            bytes[i]
+                .toString(16)
+                .padStart(2, "0");
+
+    }
+
+
+    return hex;
+
+}
+
+
+/* ---------------------------------------------------------------------
+   Acceso a D1 (usuarios y conexiones)
+--------------------------------------------------------------------- */
+
+async function upsertUsuario(
+    env,
+    {
+        usuario_id,
+        nombre,
+        avatar_url
+    }
+) {
+
+    const ahora =
+        Date.now();
+
+
+    await env.DB
+        .prepare(
+            `INSERT INTO usuarios
+                (usuario_id, nombre, avatar_url, creado_en, ultimo_acceso)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(usuario_id) DO UPDATE SET
+                nombre = excluded.nombre,
+                avatar_url = excluded.avatar_url,
+                ultimo_acceso = excluded.ultimo_acceso`
+        )
+        .bind(
+            usuario_id,
+            nombre ?? null,
+            avatar_url ?? null,
+            ahora,
+            ahora
+        )
+        .run();
+
+}
+
+
+async function upsertConexion(
+    env,
+    {
+        usuario_id,
+        workspace_id,
+        workspace_name,
+        bot_id,
+        token_cifrado
+    }
+) {
+
+    const ahora =
+        Date.now();
+
+
+    await env.DB
+        .prepare(
+            `INSERT INTO conexiones
+                (usuario_id, workspace_id, workspace_name, bot_id,
+                 token_cifrado, estado, creado_en, actualizado_en)
+             VALUES (?, ?, ?, ?, ?, 'activa', ?, ?)
+             ON CONFLICT(usuario_id) DO UPDATE SET
+                workspace_id = excluded.workspace_id,
+                workspace_name = excluded.workspace_name,
+                bot_id = excluded.bot_id,
+                token_cifrado = excluded.token_cifrado,
+                estado = 'activa',
+                actualizado_en = excluded.actualizado_en`
+        )
+        .bind(
+            usuario_id,
+            workspace_id ?? null,
+            workspace_name ?? null,
+            bot_id ?? null,
+            token_cifrado,
+            ahora,
+            ahora
+        )
+        .run();
+
+}
+
+
+async function obtenerConexion(
+    env,
+    usuarioId
+) {
+
+    return env.DB
+        .prepare(
+            `SELECT * FROM conexiones
+             WHERE usuario_id = ?`
+        )
+        .bind(usuarioId)
+        .first();
+
+}
+
+
+async function revocarConexion(
+    env,
+    usuarioId
+) {
+
+    await env.DB
+        .prepare(
+            `UPDATE conexiones
+             SET estado = 'revocada',
+                 token_cifrado = '',
+                 actualizado_en = ?
+             WHERE usuario_id = ?`
+        )
+        .bind(
+            Date.now(),
+            usuarioId
+        )
+        .run();
+
+}
+
+
+/* ---------------------------------------------------------------------
+   resolverUsuario — resuelve la sesión actual a un usuario + conexión
+
+   Lee la cookie "session", calcula el hash, busca la sesión en KV y
+   carga la conexión en D1. Devuelve null si algo falta o la conexión
+   no está activa. El token cifrado queda en conexion.token_cifrado
+   para uso interno; NUNCA se expone al frontend.
+--------------------------------------------------------------------- */
+
+async function resolverUsuario(
+    request,
+    env
+) {
+
+    const sessionId =
+        leerCookie(
+            request,
+            "session"
+        );
+
+
+    if (
+        !sessionId
+    ) {
+
+        return null;
+
+    }
+
+
+    const hash =
+        await hashSesion(sessionId);
+
+
+    const sesionTexto =
+        await env.OAUTH_KV.get(
+            `session:${hash}`
+        );
+
+
+    if (
+        sesionTexto === null
+    ) {
+
+        return null;
+
+    }
+
+
+    let sesion;
+
+
+    try {
+
+        sesion =
+            JSON.parse(sesionTexto);
+
+    }
+    catch {
+
+        return null;
+
+    }
+
+
+    const usuarioId =
+        sesion.usuario_id;
+
+
+    if (
+        !usuarioId
+    ) {
+
+        return null;
+
+    }
+
+
+    const conexion =
+        await obtenerConexion(
+            env,
+            usuarioId
+        );
+
+
+    if (
+        !conexion ||
+        conexion.estado !== "activa"
+    ) {
+
+        return null;
+
+    }
+
+
+    return {
+        usuarioId,
+        conexion
+    };
 
 }
 
@@ -410,11 +891,52 @@ export default {
             }
 
 
+            /* --- Identidad del usuario (D5) ---
+
+               La identidad es owner.user.id de la respuesta del token.
+               Sin ese id no podemos asociar la conexión a un usuario.
+            */
+
+            const usuarioId =
+                tokenData.owner?.user?.id;
+
+            const nombre =
+                tokenData.owner?.user?.name;
+
+            const avatarUrl =
+                tokenData.owner?.user?.avatar_url;
+
+
             const workspaceId =
                 tokenData.workspace_id;
 
+            const workspaceName =
+                tokenData.workspace_name;
 
-            // NO persistimos el access_token (eso es Fase 2).
+            const botId =
+                tokenData.bot_id;
+
+
+            if (
+                !usuarioId
+            ) {
+
+                console.error(
+                    "La respuesta de token no trae owner.user.id; no podemos identificar al usuario."
+                );
+
+                return jsonResponse(
+                    {
+                        message:
+                            "No fue posible identificar al usuario a partir de la respuesta de Notion."
+                    },
+                    502,
+                    env
+                );
+
+            }
+
+
             // NO logueamos el token en claro; solo marcamos el éxito.
             console.log(
                 "Intercambio OAuth exitoso. workspace_id:",
@@ -422,26 +944,62 @@ export default {
             );
 
 
-            /* --- Sesión TEMPORAL mínima (Fase 1) ---
+            /* --- Persistencia (Fase 2) ---
 
-               Solo para cerrar el loop visual del login. Guardamos un
-               JSON mínimo (sin el token) asociado a un sessionId.
+               Ciframos el access_token con AES-GCM antes de guardarlo
+               en D1. El texto plano del token nunca se persiste ni se
+               loguea.
+            */
 
-               NOTA: la sesión robusta (cookie HttpOnly con hash del id,
-               y persistencia del token cifrado) se implementa en Fase 2.
+            const tokenCifrado =
+                await cifrarToken(
+                    env,
+                    tokenData.access_token
+                );
+
+
+            await upsertUsuario(
+                env,
+                {
+                    usuario_id: usuarioId,
+                    nombre,
+                    avatar_url: avatarUrl
+                }
+            );
+
+
+            await upsertConexion(
+                env,
+                {
+                    usuario_id: usuarioId,
+                    workspace_id: workspaceId,
+                    workspace_name: workspaceName,
+                    bot_id: botId,
+                    token_cifrado: tokenCifrado
+                }
+            );
+
+
+            /* --- Sesión endurecida (D7) ---
+
+               La cookie lleva el sessionId en claro, pero la CLAVE en
+               KV es session:<hash SHA-256 del sessionId>. El valor no
+               incluye el token; solo el usuario_id y la marca de tiempo.
             */
 
             const sessionId =
                 crypto.randomUUID();
 
 
-            await env.OAUTH_KV.put(
-                `session:${sessionId}`,
-                JSON.stringify({
-                    workspace_id:
-                        workspaceId,
+            const hashSessionId =
+                await hashSesion(sessionId);
 
-                    auth: true,
+
+            await env.OAUTH_KV.put(
+                `session:${hashSessionId}`,
+                JSON.stringify({
+                    usuario_id:
+                        usuarioId,
 
                     creado:
                         Date.now()
@@ -487,57 +1045,49 @@ export default {
             url.pathname === "/auth/session"
         ) {
 
-            const sessionId =
-                leerCookie(
+            const resuelto =
+                await resolverUsuario(
                     request,
-                    "session"
+                    env
                 );
 
 
             if (
-                sessionId
+                resuelto
             ) {
 
-                const sesionTexto =
-                    await env.OAUTH_KV.get(
-                        `session:${sessionId}`
-                    );
+                // Nombre desde la tabla usuarios (nunca el token).
+                const usuario =
+                    await env.DB
+                        .prepare(
+                            `SELECT nombre FROM usuarios
+                             WHERE usuario_id = ?`
+                        )
+                        .bind(
+                            resuelto.usuarioId
+                        )
+                        .first();
 
 
-                if (
-                    sesionTexto !== null
-                ) {
+                return jsonResponse(
+                    {
+                        autenticado: true,
 
-                    let sesion;
+                        usuario_id:
+                            resuelto.usuarioId,
 
+                        workspace_id:
+                            resuelto.conexion
+                                .workspace_id,
 
-                    try {
-
-                        sesion =
-                            JSON.parse(
-                                sesionTexto
-                            );
-
-                    }
-                    catch {
-
-                        sesion = {};
-
-                    }
-
-
-                    return jsonResponse(
-                        {
-                            autenticado: true,
-
-                            workspace_id:
-                                sesion.workspace_id
-                        },
-                        200,
-                        env
-                    );
-
-                }
+                        nombre:
+                            usuario
+                                ? usuario.nombre
+                                : null
+                    },
+                    200,
+                    env
+                );
 
             }
 
@@ -573,8 +1123,105 @@ export default {
                 sessionId
             ) {
 
+                // La clave en KV es el hash del sessionId (D7).
+                const hash =
+                    await hashSesion(
+                        sessionId
+                    );
+
+
                 await env.OAUTH_KV.delete(
-                    `session:${sessionId}`
+                    `session:${hash}`
+                );
+
+            }
+
+
+            // logout NO toca D1: conserva token y datos (D8).
+            return new Response(
+                JSON.stringify({
+                    ok: true
+                }),
+                {
+                    status: 200,
+
+                    headers: {
+
+                        ...corsHeaders(env),
+
+                        // Expira la cookie en el navegador.
+                        "Set-Cookie":
+                            `session=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`
+
+                    }
+                }
+            );
+
+        }
+
+
+        /* =================================================
+           POST /auth/disconnect — revoca la conexión
+
+           A diferencia de logout, marca la conexión como 'revocada' y
+           borra el token cifrado en D1. NO elimina datos ni la base de
+           datos de Notion (§6.5). Decisión D8.
+        ================================================= */
+
+        if (
+            request.method === "POST" &&
+            url.pathname === "/auth/disconnect"
+        ) {
+
+            const resuelto =
+                await resolverUsuario(
+                    request,
+                    env
+                );
+
+
+            if (
+                !resuelto
+            ) {
+
+                return jsonResponse(
+                    {
+                        message:
+                            "No autenticado."
+                    },
+                    401,
+                    env
+                );
+
+            }
+
+
+            await revocarConexion(
+                env,
+                resuelto.usuarioId
+            );
+
+
+            // Invalida la sesión en KV (clave = hash del sessionId).
+            const sessionId =
+                leerCookie(
+                    request,
+                    "session"
+                );
+
+
+            if (
+                sessionId
+            ) {
+
+                const hash =
+                    await hashSesion(
+                        sessionId
+                    );
+
+
+                await env.OAUTH_KV.delete(
+                    `session:${hash}`
                 );
 
             }
@@ -582,7 +1229,9 @@ export default {
 
             return new Response(
                 JSON.stringify({
-                    ok: true
+                    ok: true,
+
+                    desconectado: true
                 }),
                 {
                     status: 200,

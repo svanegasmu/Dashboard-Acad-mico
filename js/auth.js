@@ -123,6 +123,46 @@ async function cerrarSesion() {
 }
 
 
+/**
+ * Desconecta Notion llamando al endpoint que revoca el
+ * token en D1 y recarga la aplicación para que el gate
+ * vuelva a mostrar la pantalla de login.
+ *
+ * A diferencia de cerrarSesion (que solo cierra la
+ * sesión conservando la conexión), aquí la conexión con
+ * Notion queda revocada y el token inutilizado.
+ */
+async function desconectarNotion() {
+
+    try {
+
+        await fetch(
+            CONFIG.auth.baseUrl +
+            "/auth/disconnect",
+            {
+
+                method: "POST",
+
+                credentials: "include"
+
+            }
+        );
+
+    } catch (error) {
+
+        console.error(
+            "❌ No se pudo desconectar Notion:",
+            error
+        );
+
+    }
+
+
+    window.location.reload();
+
+}
+
+
 /* =========================================================
    EXPORTACIÓN GLOBAL
 ========================================================= */
@@ -141,5 +181,8 @@ if (typeof window !== "undefined") {
 
     window.cerrarSesion =
         cerrarSesion;
+
+    window.desconectarNotion =
+        desconectarNotion;
 
 }

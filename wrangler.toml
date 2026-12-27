@@ -10,27 +10,36 @@
 name = "academic-hub-api-oauth"
 main = "js/backend/worker-oauth.js"
 compatibility_date = "2024-11-01"
+preview_urls = false
 
-# ---------------------------------------------------------------------
-# KV Namespace
-#
-# Crea el namespace una sola vez con:
-#   wrangler kv namespace create OAUTH_KV
-#
-# Wrangler imprimirá un "id". REEMPLAZA el placeholder de abajo por ese
-# id real antes de desplegar.
-# ---------------------------------------------------------------------
 [[kv_namespaces]]
 binding = "OAUTH_KV"
-id = "18d50c1ed8f4413fa51df49e6145d5d7"   # <-- pega aquí el id que devuelve `wrangler kv namespace create OAUTH_KV`
+id = "18d50c1ed8f4413fa51df49e6145d5d7"
 
 # ---------------------------------------------------------------------
-# Variables públicas (visibles en el dashboard; NO secretos)
+# Base de datos D1 (Fase 2) — usuarios, conexiones y tokens cifrados.
+#
+# Crea la base de datos una sola vez con:
+#   wrangler d1 create academic-hub-db
+# y pega el "database_id" que devuelve el comando en el placeholder
+# de abajo (reemplaza REEMPLAZAR_CON_D1_ID).
 # ---------------------------------------------------------------------
+
+[[d1_databases]]
+binding = "DB"
+database_name = "academic-hub-db"
+database_id = "REEMPLAZAR_CON_D1_ID"
+
 [vars]
 NOTION_CLIENT_ID = "441d872b-594c-8152-91e5-00370413f041"
 REDIRECT_URI = "https://academic-hub-api-oauth.svanegasmu.workers.dev/"
 FRONTEND_ORIGIN = "https://dashboard-academico.svanegasmu.workers.dev"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
 
 # ---------------------------------------------------------------------
 # SECRETO — NOTION_CLIENT_SECRET
@@ -39,4 +48,14 @@ FRONTEND_ORIGIN = "https://dashboard-academico.svanegasmu.workers.dev"
 # Se configura una sola vez con:
 #   wrangler secret put NOTION_CLIENT_SECRET
 # y el worker lo lee desde env.NOTION_CLIENT_SECRET.
+# ---------------------------------------------------------------------
+
+# ---------------------------------------------------------------------
+# SECRETO — ENCRYPTION_KEY (Fase 2)
+#
+# Clave maestra AES-GCM: base64 de 32 bytes aleatorios.
+# NUNCA se escribe aquí ni en ningún archivo del repo.
+# Se configura una sola vez con:
+#   wrangler secret put ENCRYPTION_KEY
+# y el worker lo lee desde env.ENCRYPTION_KEY.
 # ---------------------------------------------------------------------
