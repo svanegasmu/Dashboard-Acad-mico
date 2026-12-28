@@ -1,0 +1,19 @@
+# =====================================================================
+# Wrangler config — FRONTEND estatico (Academic Hub)
+#
+# Este archivo publica UNICAMENTE el sitio estatico (index.html, css/, js/)
+# mediante Cloudflare Workers Static Assets. Es INDEPENDIENTE del worker
+# OAuth backend (wrangler.toml), que NO se toca.
+#
+# El proyecto de Workers Builds "dashboard-academico" debe usar:
+#   npx wrangler deploy --config wrangler.frontend.toml
+#
+# No define "main" (sitio puramente estatico, sin worker de entrada),
+# ni bindings (KV/D1), ni variables ni secretos del backend.
+# =====================================================================
+
+name = "dashboard-academico"
+compatibility_date = "2024-11-01"
+
+[assets]
+directory = "."

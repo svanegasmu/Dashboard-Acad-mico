@@ -1,0 +1,34 @@
+# =====================================================================
+# .assetsignore — archivos que NO deben publicarse como assets estaticos.
+#
+# El frontend se sirve con [assets] directory = "." (raiz del repo), asi
+# que aqui excluimos todo lo que no es parte del sitio: configuracion,
+# codigo de backend, esquema de BD, documentacion y metadatos de git/tooling.
+#
+# IMPORTANTE: NO excluir index.html, css/, ni js/ (salvo js/backend/).
+# =====================================================================
+
+# Configuracion de despliegue (Wrangler)
+wrangler.toml
+wrangler.frontend.toml
+
+# Esquema de base de datos del backend
+schema.sql
+
+# Documentacion
+notion.md
+
+# Codigo de backend (workers) — NO forma parte del frontend
+js/backend/
+
+# Metadatos y cache de herramientas
+.kiro/
+.wrangler/
+.git/
+
+# Variables de entorno locales / secretos de desarrollo
+.dev.vars
+.dev.vars.*
+
+# Logs
+*.log
