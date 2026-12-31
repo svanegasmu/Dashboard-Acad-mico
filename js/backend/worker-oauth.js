@@ -1242,6 +1242,13 @@ export default {
                 );
 
 
+            /*
+             * Resultado de la eliminación en KV. Si no hay cookie,
+             * no hay sesión que borrar y se considera correcto.
+             */
+            let kvOk = true;
+
+
             if (
                 sessionId
             ) {
@@ -1253,20 +1260,47 @@ export default {
                     );
 
 
-                await env.OAUTH_KV.delete(
-                    `session:${hash}`
-                );
+                /*
+                 * Un fallo de KV NO debe impedir la expiración de la
+                 * cookie. Capturamos el error, marcamos kvOk=false y
+                 * continuamos para expirar la cookie igualmente.
+                 * No registramos el sessionId ni el hash.
+                 */
+                try {
+
+                    await env.OAUTH_KV.delete(
+                        `session:${hash}`
+                    );
+
+                }
+                catch (error) {
+
+                    kvOk = false;
+
+                    console.error(
+                        "No se pudo eliminar la sesión en KV durante el logout."
+                    );
+
+                }
 
             }
 
 
-            // logout NO toca D1: conserva token y datos (D8).
+            /*
+             * La cookie SIEMPRE se expira (best-effort), haya o no
+             * fallado KV. Si KV no confirmó la eliminación, se responde
+             * 500 { ok:false } para no afirmar un cierre completo.
+             * logout NO toca D1: conserva token y datos (D8).
+             */
             return new Response(
                 JSON.stringify({
-                    ok: true
+                    ok: kvOk
                 }),
                 {
-                    status: 200,
+                    status:
+                        kvOk
+                            ? 200
+                            : 500,
 
                     headers: {
 

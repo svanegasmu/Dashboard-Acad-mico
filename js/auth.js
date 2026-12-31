@@ -123,22 +123,59 @@ function iniciarSesionNotion() {
  */
 async function cerrarSesion() {
 
+    /*
+     * Distinguimos tres escenarios (hallazgos D1/D3):
+     *  - Éxito confirmado: HTTP ok y { ok:true }.
+     *  - Respuesta del servidor no satisfactoria (p. ej. 500):
+     *    hubo respuesta, el backend ya intentó expirar la cookie,
+     *    así que recargamos para sincronizar, avisando que no se
+     *    pudo confirmar la eliminación en el servidor.
+     *  - Fallo de red (sin respuesta): no se conoce el resultado;
+     *    avisamos y NO recargamos.
+     */
+    let huboRespuesta = false;
+    let exito = false;
+
+
     try {
 
-        await fetch(
-            CONFIG.auth.baseUrl +
-            "/auth/logout",
-            {
+        const respuesta =
+            await fetch(
+                CONFIG.auth.baseUrl +
+                "/auth/logout",
+                {
 
-                method: "POST",
+                    method: "POST",
 
-                credentials: "include"
+                    credentials: "include"
 
-            }
-        );
+                }
+            );
+
+
+        huboRespuesta = true;
+
+
+        if (respuesta.ok) {
+
+            const datos =
+                await respuesta
+                    .json()
+                    .catch(
+                        () => ({})
+                    );
+
+            exito =
+                Boolean(
+                    datos &&
+                    datos.ok === true
+                );
+
+        }
 
     } catch (error) {
 
+        // Fallo de red: no hubo respuesta del servidor.
         console.error(
             "❌ No se pudo cerrar la sesión:",
             error
@@ -147,7 +184,45 @@ async function cerrarSesion() {
     }
 
 
-    window.location.reload();
+    if (exito) {
+
+        // Éxito confirmado: limpiar estado local y recargar.
+        sesionActual = null;
+
+        window.location.reload();
+
+        return;
+
+    }
+
+
+    if (huboRespuesta) {
+
+        /*
+         * El servidor respondió sin confirmar la eliminación
+         * (p. ej. 500). La cookie ya se intentó expirar en el
+         * backend, así que recargamos para sincronizar el estado
+         * local con el del navegador, pero avisamos.
+         */
+        mostrarMensaje(
+            "No se pudo confirmar el cierre de sesión en el servidor. " +
+            "Se recargará la aplicación para sincronizar el estado."
+        );
+
+        window.location.reload();
+
+        return;
+
+    }
+
+
+    /*
+     * Fallo de red sin respuesta: resultado desconocido.
+     * No recargamos para no aparentar un cierre que no ocurrió.
+     */
+    mostrarMensaje(
+        "No se pudo cerrar la sesión. Revisa tu conexión e inténtalo de nuevo."
+    );
 
 }
 
