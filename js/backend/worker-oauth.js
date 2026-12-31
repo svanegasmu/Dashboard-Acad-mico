@@ -35,6 +35,18 @@ const NOTION_VERSION =
 
 
 /* ---------------------------------------------------------------------
+   Duración absoluta de la sesión (segundos).
+
+   Se usa SIEMPRE en dos sitios que deben permanecer sincronizados:
+   el expirationTtl de la sesión en KV y el Max-Age de la cookie.
+   La sesión es absoluta: no se renueva por actividad.
+   NO confundir con el TTL del state OAuth (600 s), que es independiente.
+--------------------------------------------------------------------- */
+
+const SESION_TTL = 28800;
+
+
+/* ---------------------------------------------------------------------
    CORS
    Allow-Origin es el origen EXACTO del frontend (no "*"), requerido
    porque usamos Allow-Credentials: true para la cookie de sesión.
@@ -389,6 +401,54 @@ async function hashSesion(
 
 
 /* ---------------------------------------------------------------------
+   INSTRUMENTACION DIAGNOSTICA (temporal) — huella del state.
+
+   Calcula SHA-256 del state y devuelve SOLO los primeros 12 caracteres
+   hexadecimales (48 bits). Sirve para correlacionar login<->callback en
+   los logs SIN registrar nunca el state original ni permitir
+   reconstruirlo. No afecta el flujo OAuth.
+--------------------------------------------------------------------- */
+
+async function huellaState(
+    state
+) {
+
+    const digest =
+        await crypto.subtle.digest(
+            "SHA-256",
+            new TextEncoder().encode(
+                String(state)
+            )
+        );
+
+
+    const bytes =
+        new Uint8Array(digest);
+
+
+    let hex = "";
+
+
+    for (
+        let i = 0;
+        i < bytes.length;
+        i++
+    ) {
+
+        hex +=
+            bytes[i]
+                .toString(16)
+                .padStart(2, "0");
+
+    }
+
+
+    return hex.slice(0, 12);
+
+}
+
+
+/* ---------------------------------------------------------------------
    Acceso a D1 (usuarios y conexiones)
 --------------------------------------------------------------------- */
 
@@ -664,6 +724,18 @@ export default {
             );
 
 
+            // --- INSTRUMENTACION DIAGNOSTICA (temporal) ---
+            console.log(
+                JSON.stringify({
+                    evento: "oauth_state_created",
+                    state_fp: await huellaState(state),
+                    colo: request.cf?.colo ?? null,
+                    ts: new Date().toISOString(),
+                    kv_put: "ok"
+                })
+            );
+
+
             const authorizeUrl =
                 new URL(
                     `${NOTION_API}/oauth/authorize`
@@ -751,12 +823,43 @@ export default {
             }
 
 
+            // --- INSTRUMENTACION DIAGNOSTICA (temporal) ---
+            const stateFp =
+                await huellaState(state);
+
+            console.log(
+                JSON.stringify({
+                    evento: "oauth_callback_received",
+                    state_fp: stateFp,
+                    colo: request.cf?.colo ?? null,
+                    cf_ray:
+                        request.headers.get("cf-ray") ?? null,
+                    ts: new Date().toISOString()
+                })
+            );
+
+
             /* --- Validar state (anti-CSRF, un solo uso) --- */
 
             const stateGuardado =
                 await env.OAUTH_KV.get(
                     `state:${state}`
                 );
+
+
+            // --- INSTRUMENTACION DIAGNOSTICA (temporal) ---
+            console.log(
+                JSON.stringify({
+                    evento: "oauth_state_lookup",
+                    state_fp: stateFp,
+                    colo: request.cf?.colo ?? null,
+                    resultado:
+                        stateGuardado === null
+                            ? "miss"
+                            : "hit",
+                    ts: new Date().toISOString()
+                })
+            );
 
 
             if (
@@ -778,6 +881,17 @@ export default {
             // State válido: lo consumimos para que no se reutilice.
             await env.OAUTH_KV.delete(
                 `state:${state}`
+            );
+
+
+            // --- INSTRUMENTACION DIAGNOSTICA (temporal) ---
+            console.log(
+                JSON.stringify({
+                    evento: "oauth_state_consumed",
+                    state_fp: stateFp,
+                    kv_delete: "ok",
+                    ts: new Date().toISOString()
+                })
             );
 
 
@@ -1005,7 +1119,7 @@ export default {
                         Date.now()
                 }),
                 {
-                    expirationTtl: 3600
+                    expirationTtl: SESION_TTL
                 }
             );
 
@@ -1027,7 +1141,7 @@ export default {
                             `${env.FRONTEND_ORIGIN}/?auth=ok`,
 
                         "Set-Cookie":
-                            `session=${sessionId}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=3600`
+                            `session=${sessionId}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${SESION_TTL}`
 
                     }
                 }
@@ -1056,11 +1170,11 @@ export default {
                 resuelto
             ) {
 
-                // Nombre desde la tabla usuarios (nunca el token).
+                // Datos de perfil desde la tabla usuarios (nunca el token).
                 const usuario =
                     await env.DB
                         .prepare(
-                            `SELECT nombre FROM usuarios
+                            `SELECT nombre, avatar_url FROM usuarios
                              WHERE usuario_id = ?`
                         )
                         .bind(
@@ -1080,9 +1194,18 @@ export default {
                             resuelto.conexion
                                 .workspace_id,
 
+                        workspace_name:
+                            resuelto.conexion
+                                .workspace_name ?? null,
+
                         nombre:
                             usuario
                                 ? usuario.nombre
+                                : null,
+
+                        avatar_url:
+                            usuario
+                                ? usuario.avatar_url
                                 : null
                     },
                     200,

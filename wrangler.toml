@@ -28,7 +28,7 @@ id = "18d50c1ed8f4413fa51df49e6145d5d7"
 [[d1_databases]]
 binding = "DB"
 database_name = "academic-hub-db"
-database_id = "REEMPLAZAR_CON_D1_ID"
+database_id = "fc3f2329-ee60-415e-b544-0fd5497ec2f3"
 
 [vars]
 NOTION_CLIENT_ID = "441d872b-594c-8152-91e5-00370413f041"

@@ -2,6 +2,14 @@
    ACADEMIC HUB - PUNTO DE ENTRADA DE LA APLICACIÓN
    ========================================================= */
 
+/*
+ * Objeto de sesión autenticada, conservado tras pasar el
+ * gate OAuth. Disponible para futuras funciones de
+ * interfaz (menú de cuenta). null mientras no haya sesión.
+ */
+let _sesionAutenticada = null;
+
+
 /* =========================================================
    INICIALIZACIÓN
    ========================================================= */
@@ -189,6 +197,15 @@ async function aplicarGateAutenticacion() {
         return false;
 
     }
+
+
+    /*
+     * Conservamos el objeto de sesión para futuras
+     * funciones de interfaz (p. ej. un menú de cuenta).
+     * No añade peticiones de red ni altera el gate: el
+     * objeto ya viene de la comprobación anterior.
+     */
+    _sesionAutenticada = sesion;
 
 
     ocultarPantallaLogin();

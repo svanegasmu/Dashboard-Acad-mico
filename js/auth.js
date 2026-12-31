@@ -11,6 +11,28 @@
  */
 
 
+/*
+ * Última sesión conocida devuelta por /auth/session.
+ *
+ * comprobarSesion() la actualiza en cada llamada. Queda
+ * disponible para futuras funciones de interfaz (p. ej.
+ * un menú de cuenta) SIN realizar peticiones de red
+ * adicionales. No altera el gate de autenticación.
+ */
+let sesionActual = null;
+
+
+/**
+ * Devuelve la última sesión conocida (o null si aún no
+ * se ha comprobado). Solo lectura para la interfaz.
+ */
+function obtenerSesionActual() {
+
+    return sesionActual;
+
+}
+
+
 /**
  * Comprueba si existe una sesión activa en el worker
  * OAuth.
@@ -42,16 +64,21 @@ async function comprobarSesion() {
                 respuesta.status
             );
 
-            return {
+            sesionActual = {
 
                 autenticado: false
 
             };
 
+            return sesionActual;
+
         }
 
 
-        return await respuesta.json();
+        sesionActual =
+            await respuesta.json();
+
+        return sesionActual;
 
     } catch (error) {
 
@@ -60,11 +87,13 @@ async function comprobarSesion() {
             error
         );
 
-        return {
+        sesionActual = {
 
             autenticado: false
 
         };
+
+        return sesionActual;
 
     }
 
@@ -175,6 +204,9 @@ if (typeof window !== "undefined") {
 
     window.comprobarSesion =
         comprobarSesion;
+
+    window.obtenerSesionActual =
+        obtenerSesionActual;
 
     window.iniciarSesionNotion =
         iniciarSesionNotion;
