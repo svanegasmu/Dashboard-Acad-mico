@@ -159,6 +159,8 @@ async function aplicarGateAutenticacion() {
 
         ocultarPantallaLogin();
 
+        ocultarBotonLogout();
+
         return true;
 
     }
@@ -192,6 +194,8 @@ async function aplicarGateAutenticacion() {
         !sesion.autenticado
     ) {
 
+        ocultarBotonLogout();
+
         mostrarPantallaLogin();
 
         return false;
@@ -210,7 +214,79 @@ async function aplicarGateAutenticacion() {
 
     ocultarPantallaLogin();
 
+    mostrarBotonLogout();
+
     return true;
+
+}
+
+
+/*
+ * Evita registrar el listener del botón de logout más de
+ * una vez, aunque el gate de autenticación se ejecute
+ * varias veces.
+ */
+let _listenerLogoutRegistrado = false;
+
+
+/**
+ * Muestra el botón de cerrar sesión (solo con sesión
+ * autenticada) y conecta su clic a cerrarSesion() una
+ * única vez.
+ */
+function mostrarBotonLogout() {
+
+    const boton =
+        document.getElementById(
+            "btn-logout"
+        );
+
+
+    if (!boton) {
+        return;
+    }
+
+
+    boton.style.display =
+        "flex";
+
+
+    if (
+        !_listenerLogoutRegistrado &&
+        typeof cerrarSesion === "function"
+    ) {
+
+        boton.addEventListener(
+            "click",
+            cerrarSesion
+        );
+
+        _listenerLogoutRegistrado =
+            true;
+
+    }
+
+}
+
+
+/**
+ * Oculta el botón de cerrar sesión (p. ej. en la
+ * pantalla de login).
+ */
+function ocultarBotonLogout() {
+
+    const boton =
+        document.getElementById(
+            "btn-logout"
+        );
+
+
+    if (boton) {
+
+        boton.style.display =
+            "none";
+
+    }
 
 }
 
