@@ -2417,40 +2417,11 @@ export default {
                     }
                 );
 
-                return jsonResponse(
-                    {
-                        estado: "completo",
-                        pagina_raiz_url:
-                            estructuraPrevia.pagina_raiz_url,
-                        db_actividades:
-                            estructuraPrevia.db_actividades,
-                        db_configuracion:
-                            estructuraPrevia.db_configuracion,
-                        db_sesiones:
-                            estructuraPrevia.db_sesiones
-                    },
-                    200,
-                    env
-                );
-
-
-            }
-            finally {
-
-                // Liberar el lock pase lo que pase.
-                await env.OAUTH_KV.delete(
-                    claveLock
-                );
-
-            }
-
-        }
-
-        const estructuraFinal =
-                await obtenerEstructura(
-                    env,
-                    usuarioId
-                );
+                const estructuraFinal =
+                    await obtenerEstructura(
+                        env,
+                        usuarioId
+                    );
 
                 return jsonResponse(
                     {
@@ -2467,7 +2438,17 @@ export default {
                     200,
                     env
                 );
+            }
+            finally {
 
+                // Liberar el lock pase lo que pase.
+                await env.OAUTH_KV.delete(
+                    claveLock
+                );
+
+            }
+
+        }
 
         /* =================================================
            OPERACIÓN NO RECONOCIDA
