@@ -209,16 +209,257 @@ async function aplicarGateAutenticacion() {
      * No añade peticiones de red ni altera el gate: el
      * objeto ya viene de la comprobación anterior.
      */
-    _sesionAutenticada = sesion;
-
+        _sesionAutenticada = sesion;
 
     ocultarPantallaLogin();
 
     mostrarBotonLogout();
 
+    /*
+     * Fase 3: asegurar la estructura de Notion antes de
+     * habilitar la app. Idempotente: si ya existe, el
+     * backend responde "completo" de inmediato.
+     */
+    const estructuraLista =
+        await asegurarEstructuraNotion();
+
+    if (!estructuraLista) {
+
+        // La pantalla de estado ya informó al usuario;
+        // no se habilita la app hasta que la estructura esté lista.
+        return false;
+
+    }
+
     return true;
 
 }
+
+/**
+ * Ejecuta /init y gestiona la pantalla "preparando…".
+ * Devuelve true solo cuando la estructura está completa.
+ */
+async function asegurarEstructuraNotion() {
+
+    if (
+        typeof inicializarEstructura !== "function"
+    ) {
+
+        // Sin la función (p. ej. auth.js no cargó): no bloquear.
+        return true;
+
+    }
+
+    mostrarPantallaPreparando();
+
+    const resultado =
+        await inicializarEstructura();
+
+    if (
+        resultado.estado === "completo"
+    ) {
+
+        ocultarPantallaPreparando();
+
+        return true;
+
+    }
+
+    if (
+        resultado.estado === "en_progreso"
+    ) {
+
+        // Otro init en curso: reintentar una vez tras una pausa breve.
+        await new Promise(
+            r => setTimeout(r, 3000)
+        );
+
+        const reintento =
+            await inicializarEstructura();
+
+        if (
+            reintento.estado === "completo"
+        ) {
+
+            ocultarPantallaPreparando();
+
+            return true;
+
+        }
+
+        mostrarPantallaPreparando(
+            reintento.estado
+        );
+
+        return false;
+
+    }
+
+    // sin_pagina_accesible | error
+    mostrarPantallaPreparando(
+        resultado.estado
+    );
+
+    return false;
+
+}
+
+/**
+ * Muestra la pantalla de preparación de estructura.
+ * Si se pasa un estado, adapta el mensaje (instrucciones
+ * o error) y muestra un botón de reintento.
+ */
+function mostrarPantallaPreparando(
+    estado
+) {
+
+    const pantalla =
+        document.getElementById(
+            "pantalla-preparando"
+        );
+
+    const texto =
+        document.getElementById(
+            "preparando-texto"
+        );
+
+    const botonReintentar =
+        document.getElementById(
+            "preparando-reintentar"
+        );
+
+    if (!pantalla) {
+        return;
+    }
+
+    // Ocultar la app mientras se prepara.
+    const contenido =
+        document.querySelector(".main-content");
+
+    const barra =
+        document.querySelector(".sidebar");
+
+    if (contenido) {
+        contenido.style.display = "none";
+    }
+
+    if (barra) {
+        barra.style.display = "none";
+    }
+
+    pantalla.style.display = "flex";
+
+    if (texto) {
+
+        if (
+            estado === "sin_pagina_accesible"
+        ) {
+
+            texto.textContent =
+                "Para empezar, abre Notion y comparte una página con la integración " +
+                "\"academic-hub-api-oauth\". Luego pulsa Reintentar.";
+
+        }
+        else if (
+            estado === "en_progreso"
+        ) {
+
+            texto.textContent =
+                "Tu espacio se está preparando. Espera unos segundos y pulsa Reintentar.";
+
+        }
+        else if (
+            estado === "error"
+        ) {
+
+            texto.textContent =
+                "No se pudo preparar tu espacio en Notion. Revisa tu conexión y reintenta.";
+
+        }
+        else {
+
+            texto.textContent =
+                "Preparando tu espacio en Notion…";
+
+        }
+
+    }
+
+    if (botonReintentar) {
+
+        // Botón de reintento visible solo cuando hay un estado de parada.
+        botonReintentar.style.display =
+            estado
+                ? "inline-flex"
+                : "none";
+
+        if (
+            estado &&
+            !_listenerReintentarRegistrado
+        ) {
+
+            botonReintentar.addEventListener(
+                "click",
+                reintentarInicializacion
+            );
+
+            _listenerReintentarRegistrado = true;
+
+        }
+
+    }
+
+}
+
+let _listenerReintentarRegistrado = false;
+
+/**
+ * Reintenta la inicialización y, si queda lista, recarga
+ * para que el gate continúe el arranque normal.
+ */
+async function reintentarInicializacion() {
+
+    const lista =
+        await asegurarEstructuraNotion();
+
+    if (lista) {
+
+        window.location.reload();
+
+    }
+
+}
+
+/**
+ * Oculta la pantalla de preparación y restaura la app.
+ */
+function ocultarPantallaPreparando() {
+
+    const pantalla =
+        document.getElementById(
+            "pantalla-preparando"
+        );
+
+    if (pantalla) {
+        pantalla.style.display = "none";
+    }
+
+    const contenido =
+        document.querySelector(".main-content");
+
+    const barra =
+        document.querySelector(".sidebar");
+
+    if (contenido) {
+        contenido.style.display = "";
+    }
+
+    if (barra) {
+        barra.style.display = "";
+    }
+
+}
+
 
 
 /*

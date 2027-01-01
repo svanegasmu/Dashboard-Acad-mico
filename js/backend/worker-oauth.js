@@ -352,6 +352,666 @@ async function descifrarToken(
 
 }
 
+/* ---------------------------------------------------------------------
+   Llamadas a la API de Notion EN NOMBRE DEL USUARIO (Fase 3).
+
+   Recibe el access_token YA DESCIFRADO del usuario (nunca el cifrado)
+   y ejecuta la petición contra NOTION_API. Reutiliza NOTION_VERSION.
+
+   Maneja 429 (rate limit ~3 req/s de Notion) reintentando según el
+   header Retry-After, con un número acotado de reintentos.
+
+   Devuelve { status, body }. No lanza por códigos de error HTTP: el
+   llamador decide según status. NO loguea el token.
+--------------------------------------------------------------------- */
+
+async function llamarNotionUsuario(
+    token,
+    endpoint,
+    options = {}
+) {
+
+    const maxReintentos = 3;
+
+    for (
+        let intento = 0;
+        intento <= maxReintentos;
+        intento++
+    ) {
+
+        let respuesta;
+
+        try {
+
+            respuesta =
+                await fetch(
+                    `${NOTION_API}${endpoint}`,
+                    {
+                        ...options,
+
+                        headers: {
+
+                            "Authorization":
+                                `Bearer ${token}`,
+
+                            "Content-Type":
+                                "application/json",
+
+                            "Notion-Version":
+                                NOTION_VERSION,
+
+                            ...(options.headers || {})
+
+                        }
+                    }
+                );
+
+        }
+        catch (error) {
+
+            console.error(
+                "Error de red al llamar a Notion (endpoint):",
+                endpoint
+            );
+
+            return {
+                status: 502,
+                body: {
+                    message:
+                        "No fue posible comunicarse con Notion."
+                }
+            };
+
+        }
+
+        /*
+         * Rate limit: reintentar respetando Retry-After (segundos).
+         * Si se agotan los reintentos, se devuelve el 429 al llamador.
+         */
+        if (
+            respuesta.status === 429 &&
+            intento < maxReintentos
+        ) {
+
+            const retryAfter =
+                Number(
+                    respuesta.headers.get("Retry-After")
+                ) || 1;
+
+            await new Promise(
+                resolve =>
+                    setTimeout(
+                        resolve,
+                        retryAfter * 1000
+                    )
+            );
+
+            continue;
+
+        }
+
+        const texto =
+            await respuesta.text();
+
+        let body;
+
+        try {
+
+            body =
+                texto
+                    ? JSON.parse(texto)
+                    : {};
+
+        }
+        catch {
+
+            body = {
+                message:
+                    "Notion devolvió una respuesta no JSON."
+            };
+
+        }
+
+        return {
+            status: respuesta.status,
+            body
+        };
+
+    }
+
+    /*
+     * Solo se alcanza si se agotaron los reintentos por 429
+     * sin un return previo (defensivo).
+     */
+    return {
+        status: 429,
+        body: {
+            message:
+                "Notion está limitando las solicitudes (rate limit)."
+        }
+    };
+
+}
+
+/* ---------------------------------------------------------------------
+   Resolver dónde crear la página raíz "Academic Hub" (Fase 3, D-F3-2-bis a).
+
+   Notion OAuth con owner=user NO entrega una ubicación: la integración
+   solo puede escribir en las páginas que el usuario compartió con ella.
+   Usamos POST /v1/search (filtrado a páginas) para encontrar la primera
+   página accesible y crear la raíz como subpágina de ella.
+
+   Devuelve:
+     { ok: true, paginaId }        si hay una página accesible
+     { ok: false, motivo: "..." }  si no hay ninguna o falla la búsqueda
+
+   NO crea nada; solo localiza el padre. No loguea el token.
+--------------------------------------------------------------------- */
+
+async function resolverPaginaPadre(
+    token
+) {
+
+    const resultado =
+        await llamarNotionUsuario(
+            token,
+            "/search",
+            {
+                method: "POST",
+                body: JSON.stringify({
+                    filter: {
+                        value: "page",
+                        property: "object"
+                    },
+                    page_size: 20
+                })
+            }
+        );
+
+    if (
+        resultado.status !== 200 ||
+        !resultado.body ||
+        !Array.isArray(resultado.body.results)
+    ) {
+
+        return {
+            ok: false,
+            motivo: "busqueda_fallida"
+        };
+
+    }
+
+    /*
+     * Buscar la primera página que NO sea ya una subpágina de otra
+     * base de datos (parent de tipo page_id o workspace), para crear
+     * "Academic Hub" en un lugar razonable. Cualquier página accesible
+     * sirve como padre válido para una subpágina.
+     */
+    const paginas =
+        resultado.body.results.filter(
+            item =>
+                item &&
+                item.object === "page" &&
+                item.id &&
+                item.archived !== true
+        );
+
+    if (
+        paginas.length === 0
+    ) {
+
+        return {
+            ok: false,
+            motivo: "sin_pagina_accesible"
+        };
+
+    }
+
+    return {
+        ok: true,
+        paginaId: paginas[0].id
+    };
+
+}
+
+/* ---------------------------------------------------------------------
+   Asegurar la página raíz "Academic Hub" (Fase 3, idempotente).
+
+   - Si en D1 ya hay pagina_raiz_id, verifica que siga viva en Notion.
+     Si existe y no está archivada, la reutiliza (no duplica).
+     Si fue borrada/archivada, la recrea.
+   - Si no hay ID, resuelve el padre (resolverPaginaPadre) y crea la
+     página, guardando el ID y avanzando init_estado a 'pagina_creada'.
+
+   Devuelve:
+     { ok: true, paginaRaizId }
+     { ok: false, motivo: "..." }   (p. ej. sin_pagina_accesible)
+--------------------------------------------------------------------- */
+
+const TITULO_PAGINA_RAIZ = "Academic Hub";
+
+async function asegurarPaginaRaiz(
+    env,
+    usuarioId,
+    token,
+    estructura
+) {
+
+    /* --- 1. ¿Ya existe un ID guardado? Verificarlo. --- */
+
+    if (
+        estructura &&
+        estructura.pagina_raiz_id
+    ) {
+
+        const verif =
+            await llamarNotionUsuario(
+                token,
+                `/pages/${estructura.pagina_raiz_id}`,
+                { method: "GET" }
+            );
+
+        /*
+         * 200 y no archivada -> sigue viva, se reutiliza.
+         * (Notion devuelve archived:true si se mandó a papelera.)
+         */
+        if (
+            verif.status === 200 &&
+            verif.body &&
+            verif.body.archived !== true
+        ) {
+
+            return {
+                ok: true,
+                paginaRaizId:
+                    estructura.pagina_raiz_id
+            };
+
+        }
+
+        /*
+         * Si fue borrada/archivada (404 o archived:true), se cae
+         * al bloque de creación para recrearla.
+         */
+    }
+
+    /* --- 2. Resolver dónde crearla (página padre accesible). --- */
+
+    const padre =
+        await resolverPaginaPadre(
+            token
+        );
+
+    if (
+        !padre.ok
+    ) {
+
+        return {
+            ok: false,
+            motivo: padre.motivo
+        };
+
+    }
+
+    /* --- 3. Crear la página "Academic Hub" como subpágina. --- */
+
+    const creacion =
+        await llamarNotionUsuario(
+            token,
+            "/pages",
+            {
+                method: "POST",
+                body: JSON.stringify({
+                    parent: {
+                        type: "page_id",
+                        page_id: padre.paginaId
+                    },
+                    properties: {
+                        title: [
+                            {
+                                text: {
+                                    content:
+                                        TITULO_PAGINA_RAIZ
+                                }
+                            }
+                        ]
+                    }
+                })
+            }
+        );
+
+    if (
+        creacion.status !== 200 ||
+        !creacion.body ||
+        !creacion.body.id
+    ) {
+
+        return {
+            ok: false,
+            motivo: "error_crear_pagina"
+        };
+
+    }
+
+    /* --- 4. Persistir el ID y avanzar la máquina de estados. --- */
+
+    await guardarEstructura(
+        env,
+        usuarioId,
+        {
+            pagina_raiz_id:
+                creacion.body.id,
+            init_estado:
+                "pagina_creada"
+        }
+    );
+
+    return {
+        ok: true,
+        paginaRaizId:
+            creacion.body.id
+    };
+
+}
+
+/* ---------------------------------------------------------------------
+   Esquemas de las 3 bases de datos (Fase 3).
+
+   ACTIVIDADES: esquema REAL que usa el frontend (decisión 1a). Los
+   nombres son literales y deben coincidir EXACTAMENTE con api.js
+   (crearEntregaEnNotion / mapearEntrega). "Esquema de Repasos" es
+   plural. No se incluyen "Completada" ni "Identificador" (no se usan).
+
+   CONFIGURACION y SESIONES: mínimas (JSON embebido, decisión D-F3-1):
+   una propiedad de texto "Datos" guarda el JSON de la colección.
+--------------------------------------------------------------------- */
+
+const ESQUEMA_ACTIVIDADES = {
+    "Actividad": { title: {} },
+    "Materia": { select: {} },
+    "Tipo": { select: {} },
+    "Importancia": {
+        select: {
+            options: [
+                { name: "Alta" },
+                { name: "Media" },
+                { name: "Baja" }
+            ]
+        }
+    },
+    "Esquema de Repasos": {
+        select: {
+            options: [
+                { name: "0" },
+                { name: "1" },
+                { name: "2" },
+                { name: "4" },
+                { name: "Auto" }
+            ]
+        }
+    },
+    "Fecha de Entrega": { date: {} }
+};
+
+const ESQUEMA_JSON_EMBEBIDO = {
+    "Nombre": { title: {} },
+    "Datos": { rich_text: {} },
+    "Actualizado": { date: {} }
+};
+
+/* ---------------------------------------------------------------------
+   Crea una base de datos bajo la página raíz con el esquema dado.
+   Devuelve { ok, id } o { ok:false, motivo }.
+--------------------------------------------------------------------- */
+
+async function crearBaseDatos(
+    token,
+    paginaRaizId,
+    titulo,
+    propiedades
+) {
+
+    const resultado =
+        await llamarNotionUsuario(
+            token,
+            "/databases",
+            {
+                method: "POST",
+                body: JSON.stringify({
+                    parent: {
+                        type: "page_id",
+                        page_id: paginaRaizId
+                    },
+                    title: [
+                        {
+                            text: {
+                                content: titulo
+                            }
+                        }
+                    ],
+                    properties: propiedades
+                })
+            }
+        );
+
+    if (
+        resultado.status !== 200 ||
+        !resultado.body ||
+        !resultado.body.id
+    ) {
+
+        return {
+            ok: false,
+            motivo: "error_crear_db"
+        };
+
+    }
+
+    return {
+        ok: true,
+        id: resultado.body.id
+    };
+
+}
+
+/* ---------------------------------------------------------------------
+   Verifica que una BD existente siga viva y tenga las propiedades
+   esperadas; repara con PATCH las que falten (sin recrear la BD).
+   Devuelve { ok:true } si vive (reparada o ya correcta),
+   { ok:false } si no existe (para que el llamador la recree).
+--------------------------------------------------------------------- */
+
+async function verificarORepararBaseDatos(
+    token,
+    dbId,
+    propiedadesEsperadas
+) {
+
+    const verif =
+        await llamarNotionUsuario(
+            token,
+            `/databases/${dbId}`,
+            { method: "GET" }
+        );
+
+    if (
+        verif.status !== 200 ||
+        !verif.body ||
+        verif.body.archived === true
+    ) {
+
+        // No existe o archivada: el llamador debe recrearla.
+        return { ok: false };
+
+    }
+
+    const existentes =
+        verif.body.properties || {};
+
+    const faltantes = {};
+
+    for (
+        const nombre of Object.keys(propiedadesEsperadas)
+    ) {
+
+        if (
+            !existentes[nombre]
+        ) {
+
+            faltantes[nombre] =
+                propiedadesEsperadas[nombre];
+
+        }
+
+    }
+
+    if (
+        Object.keys(faltantes).length > 0
+    ) {
+
+        // Reparar: añadir solo las propiedades que faltan.
+        await llamarNotionUsuario(
+            token,
+            `/databases/${dbId}`,
+            {
+                method: "PATCH",
+                body: JSON.stringify({
+                    properties: faltantes
+                })
+            }
+        );
+
+    }
+
+    return { ok: true };
+
+}
+
+/* ---------------------------------------------------------------------
+   Asegura las 3 bases de datos bajo la página raíz (idempotente).
+   Crea las que falten, verifica/repara las existentes, y persiste
+   los IDs en D1. Devuelve { ok, estructura } o { ok:false, motivo }.
+--------------------------------------------------------------------- */
+
+async function asegurarBasesDatos(
+    env,
+    usuarioId,
+    token,
+    paginaRaizId,
+    estructura
+) {
+
+    const definiciones = [
+        {
+            campo: "db_actividades",
+            titulo: "Actividades",
+            propiedades: ESQUEMA_ACTIVIDADES
+        },
+        {
+            campo: "db_configuracion",
+            titulo: "Configuración",
+            propiedades: ESQUEMA_JSON_EMBEBIDO
+        },
+        {
+            campo: "db_sesiones",
+            titulo: "Sesiones de repaso",
+            propiedades: ESQUEMA_JSON_EMBEBIDO
+        }
+    ];
+
+    const ids = {
+        db_actividades:
+            estructura?.db_actividades ?? null,
+        db_configuracion:
+            estructura?.db_configuracion ?? null,
+        db_sesiones:
+            estructura?.db_sesiones ?? null
+    };
+
+    for (
+        const def of definiciones
+    ) {
+
+        const idActual =
+            ids[def.campo];
+
+        let necesitaCrear =
+            !idActual;
+
+        if (
+            idActual
+        ) {
+
+            const verif =
+                await verificarORepararBaseDatos(
+                    token,
+                    idActual,
+                    def.propiedades
+                );
+
+            // Si no existe, hay que recrearla.
+            necesitaCrear =
+                !verif.ok;
+
+        }
+
+        if (
+            necesitaCrear
+        ) {
+
+            const creada =
+                await crearBaseDatos(
+                    token,
+                    paginaRaizId,
+                    def.titulo,
+                    def.propiedades
+                );
+
+            if (
+                !creada.ok
+            ) {
+
+                // Guardar lo avanzado antes de abortar (idempotencia).
+                await guardarEstructura(
+                    env,
+                    usuarioId,
+                    {
+                        ...ids,
+                        init_estado: "bd_parciales"
+                    }
+                );
+
+                return {
+                    ok: false,
+                    motivo: creada.motivo
+                };
+
+            }
+
+            ids[def.campo] =
+                creada.id;
+
+            // Persistir incrementalmente cada ID creado.
+            await guardarEstructura(
+                env,
+                usuarioId,
+                {
+                    ...ids,
+                    init_estado: "bd_parciales"
+                }
+            );
+
+        }
+
+    }
+
+    return {
+        ok: true,
+        ids
+    };
+
+}
+
 
 /* ---------------------------------------------------------------------
    Hash de sesión
@@ -564,6 +1224,106 @@ async function revocarConexion(
             usuarioId
         )
         .run();
+
+}
+
+/* ---------------------------------------------------------------------
+   Estructura de Notion por usuario (Fase 3).
+
+   obtenerEstructura: lee la fila de init del usuario (o null).
+   guardarEstructura: upsert parcial — solo actualiza los campos
+   presentes en "campos", conservando los demás. Permite avanzar la
+   máquina de estados paso a paso de forma idempotente.
+--------------------------------------------------------------------- */
+
+async function obtenerEstructura(
+    env,
+    usuarioId
+) {
+
+    return env.DB
+        .prepare(
+            `SELECT * FROM estructura_usuario
+             WHERE usuario_id = ?`
+        )
+        .bind(usuarioId)
+        .first();
+
+}
+
+async function guardarEstructura(
+    env,
+    usuarioId,
+    campos
+) {
+
+    const actual =
+        await obtenerEstructura(
+            env,
+            usuarioId
+        );
+
+    const fusion = {
+        pagina_raiz_id:
+            campos.pagina_raiz_id ??
+            actual?.pagina_raiz_id ??
+            null,
+
+        db_actividades:
+            campos.db_actividades ??
+            actual?.db_actividades ??
+            null,
+
+        db_configuracion:
+            campos.db_configuracion ??
+            actual?.db_configuracion ??
+            null,
+
+        db_sesiones:
+            campos.db_sesiones ??
+            actual?.db_sesiones ??
+            null,
+
+        esquema_version:
+            campos.esquema_version ??
+            actual?.esquema_version ??
+            0,
+
+        init_estado:
+            campos.init_estado ??
+            actual?.init_estado ??
+            "pendiente"
+    };
+
+    await env.DB
+        .prepare(
+            `INSERT INTO estructura_usuario
+                (usuario_id, pagina_raiz_id, db_actividades,
+                 db_configuracion, db_sesiones, esquema_version,
+                 init_estado, actualizado_en)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(usuario_id) DO UPDATE SET
+                pagina_raiz_id = excluded.pagina_raiz_id,
+                db_actividades = excluded.db_actividades,
+                db_configuracion = excluded.db_configuracion,
+                db_sesiones = excluded.db_sesiones,
+                esquema_version = excluded.esquema_version,
+                init_estado = excluded.init_estado,
+                actualizado_en = excluded.actualizado_en`
+        )
+        .bind(
+            usuarioId,
+            fusion.pagina_raiz_id,
+            fusion.db_actividades,
+            fusion.db_configuracion,
+            fusion.db_sesiones,
+            fusion.esquema_version,
+            fusion.init_estado,
+            Date.now()
+        )
+        .run();
+
+    return fusion;
 
 }
 
@@ -1404,6 +2164,254 @@ export default {
                     }
                 }
             );
+
+        }
+
+        /* =================================================
+           POST /init — inicialización idempotente de la
+           estructura de Notion del usuario (Fase 3).
+
+           Valida sesión, toma un lock por usuario, y asegura
+           página raíz + 3 bases de datos. Reanuda según
+           init_estado y nunca duplica. Marca 'completo' solo
+           tras verificar los 3 IDs de BD.
+        ================================================= */
+
+        if (
+            request.method === "POST" &&
+            url.pathname === "/init"
+        ) {
+
+            const resuelto =
+                await resolverUsuario(
+                    request,
+                    env
+                );
+
+            if (
+                !resuelto
+            ) {
+
+                return jsonResponse(
+                    {
+                        message:
+                            "No autenticado."
+                    },
+                    401,
+                    env
+                );
+
+            }
+
+            const usuarioId =
+                resuelto.usuarioId;
+
+            /* --- Si ya está completo, responder sin rehacer. --- */
+
+            const estructuraPrevia =
+                await obtenerEstructura(
+                    env,
+                    usuarioId
+                );
+
+            if (
+                estructuraPrevia &&
+                estructuraPrevia.init_estado === "completo"
+            ) {
+
+                return jsonResponse(
+                    {
+                        estado: "completo",
+                        db_actividades:
+                            estructuraPrevia.db_actividades,
+                        db_configuracion:
+                            estructuraPrevia.db_configuracion,
+                        db_sesiones:
+                            estructuraPrevia.db_sesiones
+                    },
+                    200,
+                    env
+                );
+
+            }
+
+            /* --- Lock por usuario (evita init concurrentes). --- */
+
+            const claveLock =
+                `init_lock:${usuarioId}`;
+
+            const lockExistente =
+                await env.OAUTH_KV.get(
+                    claveLock
+                );
+
+            if (
+                lockExistente
+            ) {
+
+                return jsonResponse(
+                    {
+                        estado: "en_progreso"
+                    },
+                    202,
+                    env
+                );
+
+            }
+
+            // TTL corto: si el worker muere, el lock expira solo.
+            await env.OAUTH_KV.put(
+                claveLock,
+                "1",
+                { expirationTtl: 60 }
+            );
+
+            try {
+
+                /* --- Token descifrado (solo en memoria). --- */
+
+                const token =
+                    await descifrarToken(
+                        env,
+                        resuelto.conexion.token_cifrado
+                    );
+
+                if (
+                    !token
+                ) {
+
+                    return jsonResponse(
+                        {
+                            message:
+                                "No fue posible preparar la conexión con Notion."
+                        },
+                        500,
+                        env
+                    );
+
+                }
+
+                /* --- Paso 1: página raíz. --- */
+
+                const raiz =
+                    await asegurarPaginaRaiz(
+                        env,
+                        usuarioId,
+                        token,
+                        estructuraPrevia
+                    );
+
+                if (
+                    !raiz.ok
+                ) {
+
+                    return jsonResponse(
+                        {
+                            estado:
+                                raiz.motivo === "sin_pagina_accesible"
+                                    ? "sin_pagina_accesible"
+                                    : "error",
+                            motivo: raiz.motivo
+                        },
+                        200,
+                        env
+                    );
+
+                }
+
+                /* --- Paso 2: las 3 bases de datos. --- */
+
+                const estructuraActual =
+                    await obtenerEstructura(
+                        env,
+                        usuarioId
+                    );
+
+                const bases =
+                    await asegurarBasesDatos(
+                        env,
+                        usuarioId,
+                        token,
+                        raiz.paginaRaizId,
+                        estructuraActual
+                    );
+
+                if (
+                    !bases.ok
+                ) {
+
+                    return jsonResponse(
+                        {
+                            estado: "error",
+                            motivo: bases.motivo
+                        },
+                        200,
+                        env
+                    );
+
+                }
+
+                /* --- Verificación final: los 3 IDs presentes. --- */
+
+                if (
+                    !bases.ids.db_actividades ||
+                    !bases.ids.db_configuracion ||
+                    !bases.ids.db_sesiones
+                ) {
+
+                    return jsonResponse(
+                        {
+                            estado: "error",
+                            motivo: "verificacion_incompleta"
+                        },
+                        200,
+                        env
+                    );
+
+                }
+
+                /* --- Marcar completo + versión de esquema. --- */
+
+                await guardarEstructura(
+                    env,
+                    usuarioId,
+                    {
+                        pagina_raiz_id:
+                            raiz.paginaRaizId,
+                        db_actividades:
+                            bases.ids.db_actividades,
+                        db_configuracion:
+                            bases.ids.db_configuracion,
+                        db_sesiones:
+                            bases.ids.db_sesiones,
+                        esquema_version: 1,
+                        init_estado: "completo"
+                    }
+                );
+
+                return jsonResponse(
+                    {
+                        estado: "completo",
+                        db_actividades:
+                            bases.ids.db_actividades,
+                        db_configuracion:
+                            bases.ids.db_configuracion,
+                        db_sesiones:
+                            bases.ids.db_sesiones
+                    },
+                    200,
+                    env
+                );
+
+            }
+            finally {
+
+                // Liberar el lock pase lo que pase.
+                await env.OAUTH_KV.delete(
+                    claveLock
+                );
+
+            }
 
         }
 

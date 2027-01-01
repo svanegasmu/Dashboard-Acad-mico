@@ -266,6 +266,70 @@ async function desconectarNotion() {
 
 }
 
+/**
+ * Llama al endpoint /init del worker OAuth para crear o
+ * verificar la estructura de Notion del usuario (página
+ * raíz + 3 bases de datos). Idempotente en el backend.
+ *
+ * Devuelve el objeto de estado del backend:
+ *   { estado: "completo", db_* }         estructura lista
+ *   { estado: "sin_pagina_accesible" }   falta compartir página
+ *   { estado: "en_progreso" }            otro init corriendo
+ *   { estado: "error", motivo }          fallo recuperable
+ * Ante fallo de red devuelve { estado: "error", motivo: "red" }.
+ */
+async function inicializarEstructura() {
+
+    try {
+
+        const respuesta =
+            await fetch(
+                CONFIG.auth.baseUrl +
+                "/init",
+                {
+                    method: "POST",
+                    credentials: "include"
+                }
+            );
+
+        const datos =
+            await respuesta
+                .json()
+                .catch(
+                    () => ({})
+                );
+
+        if (
+            datos &&
+            datos.estado
+        ) {
+
+            return datos;
+
+        }
+
+        return {
+            estado: "error",
+            motivo: "respuesta_invalida"
+        };
+
+    }
+    catch (error) {
+
+        console.error(
+            "❌ No se pudo inicializar la estructura en Notion:",
+            error
+        );
+
+        return {
+            estado: "error",
+            motivo: "red"
+        };
+
+    }
+
+}
+
 
 /* =========================================================
    EXPORTACIÓN GLOBAL
@@ -285,6 +349,9 @@ if (typeof window !== "undefined") {
 
     window.iniciarSesionNotion =
         iniciarSesionNotion;
+
+    window.inicializarEstructura =
+        inicializarEstructura;
 
     window.cerrarSesion =
         cerrarSesion;
