@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS conexiones (
 CREATE TABLE IF NOT EXISTS estructura_usuario (
     usuario_id       TEXT PRIMARY KEY REFERENCES usuarios(usuario_id),
     pagina_raiz_id   TEXT,
+    pagina_raiz_url  TEXT, 
     db_actividades   TEXT,
     db_configuracion TEXT,
     db_sesiones      TEXT,

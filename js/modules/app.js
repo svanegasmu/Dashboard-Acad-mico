@@ -260,6 +260,10 @@ async function asegurarEstructuraNotion() {
     ) {
 
         ocultarPantallaPreparando();
+        mostrarEnlaceEspacio(
+            resultado.pagina_raiz_url
+        );
+
 
         return true;
 
@@ -958,5 +962,31 @@ function inicializarFiltrosMetricas() {
 
         }
     );
+
+}
+
+/**
+ * Muestra el enlace a la página raíz "Academic Hub" en
+ * Notion, si el backend devolvió su URL.
+ */
+function mostrarEnlaceEspacio(
+    url
+) {
+
+    const enlace =
+        document.getElementById(
+            "enlace-espacio-notion"
+        );
+
+    if (
+        !enlace ||
+        !url
+    ) {
+        return;
+    }
+
+    enlace.href = url;
+
+    enlace.style.display = "flex";
 
 }

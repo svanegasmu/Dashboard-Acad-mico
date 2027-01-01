@@ -615,11 +615,28 @@ async function asegurarPaginaRaiz(
          * 200 y no archivada -> sigue viva, se reutiliza.
          * (Notion devuelve archived:true si se mandó a papelera.)
          */
-        if (
+                if (
             verif.status === 200 &&
             verif.body &&
             verif.body.archived !== true
         ) {
+
+            // B: asegurar que la URL quede guardada (si falta o cambió).
+            if (
+                verif.body.url &&
+                verif.body.url !== estructura.pagina_raiz_url
+            ) {
+
+                await guardarEstructura(
+                    env,
+                    usuarioId,
+                    {
+                        pagina_raiz_url:
+                            verif.body.url
+                    }
+                );
+
+            }
 
             return {
                 ok: true,
@@ -628,6 +645,7 @@ async function asegurarPaginaRaiz(
             };
 
         }
+
 
         /*
          * Si fue borrada/archivada (404 o archived:true), se cae
@@ -701,10 +719,13 @@ async function asegurarPaginaRaiz(
         {
             pagina_raiz_id:
                 creacion.body.id,
+            pagina_raiz_url:
+                creacion.body.url ?? null,
             init_estado:
                 "pagina_creada"
         }
     );
+
 
     return {
         ok: true,
@@ -1263,10 +1284,15 @@ async function guardarEstructura(
             usuarioId
         );
 
-    const fusion = {
+        const fusion = {
         pagina_raiz_id:
             campos.pagina_raiz_id ??
             actual?.pagina_raiz_id ??
+            null,
+
+        pagina_raiz_url:
+            campos.pagina_raiz_url ??
+            actual?.pagina_raiz_url ??
             null,
 
         db_actividades:
@@ -1298,12 +1324,13 @@ async function guardarEstructura(
     await env.DB
         .prepare(
             `INSERT INTO estructura_usuario
-                (usuario_id, pagina_raiz_id, db_actividades,
-                 db_configuracion, db_sesiones, esquema_version,
-                 init_estado, actualizado_en)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (usuario_id, pagina_raiz_id, pagina_raiz_url,
+                 db_actividades, db_configuracion, db_sesiones,
+                 esquema_version, init_estado, actualizado_en)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(usuario_id) DO UPDATE SET
                 pagina_raiz_id = excluded.pagina_raiz_id,
+                pagina_raiz_url = excluded.pagina_raiz_url,
                 db_actividades = excluded.db_actividades,
                 db_configuracion = excluded.db_configuracion,
                 db_sesiones = excluded.db_sesiones,
@@ -1314,6 +1341,7 @@ async function guardarEstructura(
         .bind(
             usuarioId,
             fusion.pagina_raiz_id,
+            fusion.pagina_raiz_url,
             fusion.db_actividades,
             fusion.db_configuracion,
             fusion.db_sesiones,
@@ -2392,16 +2420,19 @@ export default {
                 return jsonResponse(
                     {
                         estado: "completo",
+                        pagina_raiz_url:
+                            estructuraPrevia.pagina_raiz_url,
                         db_actividades:
-                            bases.ids.db_actividades,
+                            estructuraPrevia.db_actividades,
                         db_configuracion:
-                            bases.ids.db_configuracion,
+                            estructuraPrevia.db_configuracion,
                         db_sesiones:
-                            bases.ids.db_sesiones
+                            estructuraPrevia.db_sesiones
                     },
                     200,
                     env
                 );
+
 
             }
             finally {
@@ -2414,6 +2445,28 @@ export default {
             }
 
         }
+
+        const estructuraFinal =
+                await obtenerEstructura(
+                    env,
+                    usuarioId
+                );
+
+                return jsonResponse(
+                    {
+                        estado: "completo",
+                        pagina_raiz_url:
+                            estructuraFinal?.pagina_raiz_url ?? null,
+                        db_actividades:
+                            bases.ids.db_actividades,
+                        db_configuracion:
+                            bases.ids.db_configuracion,
+                        db_sesiones:
+                            bases.ids.db_sesiones
+                    },
+                    200,
+                    env
+                );
 
 
         /* =================================================
