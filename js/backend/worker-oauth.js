@@ -2242,14 +2242,67 @@ export default {
                     usuarioId
                 );
 
-            if (
+                        if (
                 estructuraPrevia &&
                 estructuraPrevia.init_estado === "completo"
             ) {
 
+                let urlEspacio =
+                    estructuraPrevia.pagina_raiz_url;
+
+                /*
+                 * Autorreparación: si la url falta (fila creada antes
+                 * de la columna), obtenerla de Notion una sola vez.
+                 */
+                if (
+                    !urlEspacio &&
+                    estructuraPrevia.pagina_raiz_id
+                ) {
+
+                    const token =
+                        await descifrarToken(
+                            env,
+                            resuelto.conexion.token_cifrado
+                        );
+
+                    if (token) {
+
+                        const verif =
+                            await llamarNotionUsuario(
+                                token,
+                                `/pages/${estructuraPrevia.pagina_raiz_id}`,
+                                { method: "GET" }
+                            );
+
+                        if (
+                            verif.status === 200 &&
+                            verif.body &&
+                            verif.body.url
+                        ) {
+
+                            urlEspacio =
+                                verif.body.url;
+
+                            await guardarEstructura(
+                                env,
+                                usuarioId,
+                                {
+                                    pagina_raiz_url:
+                                        urlEspacio
+                                }
+                            );
+
+                        }
+
+                    }
+
+                }
+
                 return jsonResponse(
                     {
                         estado: "completo",
+                        pagina_raiz_url:
+                            urlEspacio ?? null,
                         db_actividades:
                             estructuraPrevia.db_actividades,
                         db_configuracion:
